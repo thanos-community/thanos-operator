@@ -230,10 +230,14 @@ func (r *ThanosCompactReconciler) updateCondition(ctx context.Context, compact *
 	if r.disableConditionUpdate {
 		return
 	}
-	setReconciliationCondition(&compact.Status.Conditions, compact.Generation, condition)
-	compact.Status.Paused = new(meta.IsStatusConditionTrue(compact.Status.Conditions, ConditionPaused))
 
-	if err := r.Status().Update(ctx, compact); err != nil {
+	latest := &monitoringthanosiov1alpha1.ThanosCompact{}
+	err := patchObjectStatus(ctx, r.Client, client.ObjectKeyFromObject(compact), latest, func(obj *monitoringthanosiov1alpha1.ThanosCompact) error {
+		setReconciliationCondition(&obj.Status.Conditions, compact.Generation, condition)
+		obj.Status.Paused = new(meta.IsStatusConditionTrue(obj.Status.Conditions, ConditionPaused))
+		return nil
+	})
+	if err != nil {
 		r.logger.Error(err, "failed to update status for ThanosCompact", "name", compact.Name)
 	}
 }

@@ -1074,9 +1074,14 @@ func (r *ThanosRulerReconciler) updateCondition(ctx context.Context, ruler *moni
 	if r.disableConditionUpdate {
 		return
 	}
-	setReconciliationCondition(&ruler.Status.Conditions, ruler.Generation, condition)
-	ruler.Status.Paused = new(meta.IsStatusConditionTrue(ruler.Status.Conditions, ConditionPaused))
-	if err := r.Status().Update(ctx, ruler); err != nil {
+
+	latest := &monitoringthanosiov1alpha1.ThanosRuler{}
+	err := patchObjectStatus(ctx, r.Client, client.ObjectKeyFromObject(ruler), latest, func(obj *monitoringthanosiov1alpha1.ThanosRuler) error {
+		setReconciliationCondition(&obj.Status.Conditions, ruler.Generation, condition)
+		obj.Status.Paused = new(meta.IsStatusConditionTrue(obj.Status.Conditions, ConditionPaused))
+		return nil
+	})
+	if err != nil {
 		r.logger.Error(err, "failed to update status for ThanosRuler", "name", ruler.Name)
 	}
 }

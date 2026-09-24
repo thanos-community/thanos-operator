@@ -248,9 +248,14 @@ func (r *ThanosStoreReconciler) updateCondition(ctx context.Context, store *moni
 	if r.disableConditionUpdate {
 		return
 	}
-	setReconciliationCondition(&store.Status.Conditions, store.Generation, condition)
-	store.Status.Paused = new(meta.IsStatusConditionTrue(store.Status.Conditions, ConditionPaused))
-	if err := r.Status().Update(ctx, store); err != nil {
+
+	latest := &monitoringthanosiov1alpha1.ThanosStore{}
+	err := patchObjectStatus(ctx, r.Client, client.ObjectKeyFromObject(store), latest, func(obj *monitoringthanosiov1alpha1.ThanosStore) error {
+		setReconciliationCondition(&obj.Status.Conditions, store.Generation, condition)
+		obj.Status.Paused = new(meta.IsStatusConditionTrue(obj.Status.Conditions, ConditionPaused))
+		return nil
+	})
+	if err != nil {
 		r.logger.Error(err, "failed to update status for ThanosStore", "name", store.Name)
 	}
 }
