@@ -214,7 +214,8 @@ type ThanosCompact struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec   ThanosCompactSpec   `json:"spec,omitempty"`
+	// +kubebuilder:validation:Required
+	Spec   ThanosCompactSpec   `json:"spec"`
 	Status ThanosCompactStatus `json:"status,omitempty"`
 }
 

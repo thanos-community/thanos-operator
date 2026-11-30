@@ -156,7 +156,8 @@ type ThanosRuler struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec   ThanosRulerSpec   `json:"spec,omitempty"`
+	// +kubebuilder:validation:Required
+	Spec   ThanosRulerSpec   `json:"spec"`
 	Status ThanosRulerStatus `json:"status,omitempty"`
 }
 
