@@ -436,7 +436,7 @@ func (r *ThanosReceiveReconciler) updateCondition(ctx context.Context, receiver 
 	if r.disableConditionUpdate {
 		return
 	}
-	setReconciliationCondition(&receiver.Status.Conditions, condition)
+	setReconciliationCondition(&receiver.Status.Conditions, receiver.Generation, condition)
 	receiver.Status.Paused = new(meta.IsStatusConditionTrue(receiver.Status.Conditions, ConditionPaused))
 	if err := r.Status().Update(ctx, receiver); err != nil {
 		r.logger.Error(err, "failed to update status for ThanosReceive", "name", receiver.Name)
