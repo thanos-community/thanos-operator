@@ -91,8 +91,15 @@ type RuleTenancyConfig struct {
 	TenantSpecifierLabel *string `json:"tenantSpecifierLabel,omitempty"`
 }
 
-// +kubebuilder:validation:XValidation:rule="self.type == 'Stateful' ? has(self.stateful) : true", message="stateful config required when type is Stateful"
-// +kubebuilder:validation:XValidation:rule="self.type == 'Stateless' ? has(self.stateless) : true", message="stateless config required when type is Stateless"
+const (
+	// RulerModeStateful writes blocks to object storage.
+	RulerModeStateful = "Stateful"
+	// RulerModeStateless sends samples through remote write.
+	RulerModeStateless = "Stateless"
+)
+
+// +kubebuilder:validation:XValidation:rule="(self.type == 'Stateful') == has(self.stateful)",message="stateful must be specified exactly when type is Stateful"
+// +kubebuilder:validation:XValidation:rule="(self.type == 'Stateless') == has(self.stateless)",message="stateless must be specified exactly when type is Stateless"
 type RulerMode struct {
 	// Type determines the mode of operation for the Ruler.
 	// +kubebuilder:default="Stateful"
