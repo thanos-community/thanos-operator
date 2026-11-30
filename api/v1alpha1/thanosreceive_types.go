@@ -143,7 +143,9 @@ type IngesterHashringSpec struct {
 	// +kubebuilder:validation:Optional
 	TenancyConfig *TenancyConfig `json:"tenancyConfig,omitempty"`
 	// AsyncForwardWorkerCount is the number of concurrent workers processing forwarding of remote-write requests.
+	// Zero uses one worker.
 	// +kubebuilder:default:=5
+	// +kubebuilder:validation:Minimum=0
 	// +kubebuilder:validation:Optional
 	AsyncForwardWorkerCount *uint64 `json:"asyncForwardWorkerCount,omitempty"`
 	// StoreLimitsOptions is the configuration for the store API limits options.

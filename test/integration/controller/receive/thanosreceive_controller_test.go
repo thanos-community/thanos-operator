@@ -35,8 +35,10 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	resourceapi "k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -97,7 +99,7 @@ config:
 			Expect(k8sClient.Create(ctx, secret)).Should(Succeed())
 		})
 
-		It("should error when the spec is invalid due to CEL rules", func() {
+		It("should validate the spec", func() {
 			resource := &monitoringthanosiov1alpha1.ThanosReceive{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      resourceName,
@@ -143,6 +145,7 @@ config:
 				resource := &monitoringthanosiov1alpha1.ThanosReceive{}
 				err := k8sClient.Get(ctx, typeNamespacedName, resource)
 				Expect(err).NotTo(HaveOccurred())
+				Expect(resource.Spec.Ingester.Hashrings[0].AsyncForwardWorkerCount).To(Equal(ptr.To(uint64(5))))
 				resource.Spec.Ingester.Hashrings = append(
 					resource.Spec.Ingester.Hashrings,
 					monitoringthanosiov1alpha1.IngesterHashringSpec{
@@ -162,6 +165,26 @@ config:
 				Expect(k8sClient.Update(context.Background(), resource)).ShouldNot(Succeed())
 				resource.Spec.Ingester.Hashrings[1].Name = "test-hashring-2"
 				Expect(k8sClient.Update(context.Background(), resource)).Should(Succeed())
+			})
+
+			By("validating async forwarding worker counts", func() {
+				raw := &unstructured.Unstructured{}
+				raw.SetGroupVersionKind(monitoringthanosiov1alpha1.GroupVersion.WithKind("ThanosReceive"))
+				raw.SetName(resourceName)
+				raw.SetNamespace(ns)
+				for _, value := range []int64{0, 1, -1} {
+					patch := fmt.Sprintf(`[{"op":"add","path":"/spec/ingesterSpec/hashrings/0/asyncForwardWorkerCount","value":%d}]`, value)
+					err := k8sClient.Patch(ctx, raw, client.RawPatch(types.JSONPatchType, []byte(patch)))
+					if value < 0 {
+						Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected a negative count to fail admission, got %v", err)
+						Expect(err.Error()).To(ContainSubstring("spec.ingesterSpec.hashrings[0].asyncForwardWorkerCount"))
+					} else {
+						Expect(err).NotTo(HaveOccurred())
+						current := &monitoringthanosiov1alpha1.ThanosReceive{}
+						Expect(k8sClient.Get(ctx, typeNamespacedName, current)).To(Succeed())
+						Expect(current.Spec.Ingester.Hashrings[0].AsyncForwardWorkerCount).To(Equal(ptr.To(uint64(value))))
+					}
+				}
 			})
 		})
 
