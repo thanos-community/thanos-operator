@@ -263,10 +263,12 @@ type StoreLimitsOptions struct {
 	// StoreLimitsRequestSamples is the maximum samples allowed for a single StoreAPI Series request.
 	// 0 means no limit.
 	// +kubebuilder:default=0
+	// +kubebuilder:validation:Minimum=0
 	StoreLimitsRequestSamples uint64 `json:"storeLimitsRequestSamples,omitempty"`
 	// StoreLimitsRequestSeries is the maximum series allowed for a single StoreAPI Series request.
 	// 0 means no limit.
 	// +kubebuilder:default=0
+	// +kubebuilder:validation:Minimum=0
 	StoreLimitsRequestSeries uint64 `json:"storeLimitsRequestSeries,omitempty"`
 }
 

@@ -32,8 +32,10 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	resourceapi "k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -258,6 +260,24 @@ config:
 				}, time.Second*10).Should(BeFalse())
 			})
 
+			By("validating StoreAPI request limits", func() {
+				raw := &unstructured.Unstructured{}
+				raw.SetGroupVersionKind(monitoringthanosiov1alpha1.GroupVersion.WithKind("ThanosStore"))
+				raw.SetName(resourceName)
+				raw.SetNamespace(ns)
+				for _, field := range []string{"storeLimitsRequestSamples", "storeLimitsRequestSeries"} {
+					for _, value := range []int64{0, 1, -1} {
+						patch := fmt.Sprintf(`{"spec":{"storeLimitsOptions":{"%s":%d}}}`, field, value)
+						err := k8sClient.Patch(ctx, raw, client.RawPatch(types.MergePatchType, []byte(patch)))
+						if value < 0 {
+							Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected %s to reject %d, got %v", field, value, err)
+							Expect(err.Error()).To(ContainSubstring("spec.storeLimitsOptions." + field))
+						} else {
+							Expect(err).NotTo(HaveOccurred())
+						}
+					}
+				}
+			})
 		})
 	})
 })
