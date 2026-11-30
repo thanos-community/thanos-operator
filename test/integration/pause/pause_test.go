@@ -12,8 +12,10 @@ import (
 	"github.com/thanos-community/thanos-operator/test/utils"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 )
@@ -172,79 +174,120 @@ var _ = Describe("Paused reconciliation", func() {
 		}).Should(Succeed())
 	})
 
-	It("does not apply spec changes to any component while paused", func() {
-		By("pausing every component and mutating its log level in the same update")
-		pauseAndSetDebug()
+	It("pauses and resumes reconciliation for every component", func() {
+		debugApplied := false
+		for _, resume := range []struct {
+			name   string
+			paused *bool
+		}{
+			{name: "false", paused: ptr.To(false)},
+			{name: "omitted"},
+		} {
+			By("pausing every component and setting its desired log level")
+			setPausedAndDebug(ptr.To(true))
+			expectPauseStatus(true)
 
-		// Each controller reports Status.Paused only from the paused branch, which
-		// it can only reach by reconciling the update that carried the pause -- the
-		// same update that carried the debug mutation. So once every CR shows it, we
-		// know every controller has seen and skipped the change, and we can assert
-		// its absence directly instead of holding a fixed Consistently window open.
-		By("waiting until every controller has observed the pause")
+			By("verifying paused workloads retain their previous configuration")
+			Expect(utils.VerifyDeploymentArgs(k8sClient, queryWorkload, ns, 0, debugArg)).To(Equal(debugApplied))
+			Expect(utils.VerifyDeploymentArgs(k8sClient, routerWorkload, ns, 0, debugArg)).To(Equal(debugApplied))
+			Expect(utils.VerifyStatefulSetArgs(k8sClient, ingesterWorkload, ns, 0, debugArg)).To(Equal(debugApplied))
+			Expect(utils.VerifyStatefulSetArgs(k8sClient, storeWorkload, ns, 0, debugArg)).To(Equal(debugApplied))
+			Expect(utils.VerifyStatefulSetArgs(k8sClient, rulerWorkload, ns, 0, debugArg)).To(Equal(debugApplied))
+			Expect(utils.VerifyStatefulSetArgs(k8sClient, compactWorkload, ns, 0, debugArg)).To(Equal(debugApplied))
+
+			By("resuming with spec.paused " + resume.name)
+			setPausedAndDebug(resume.paused)
+			expectPauseStatus(false)
+			Eventually(func(g Gomega) {
+				g.Expect(utils.VerifyDeploymentArgs(k8sClient, queryWorkload, ns, 0, debugArg)).To(BeTrue())
+				g.Expect(utils.VerifyDeploymentArgs(k8sClient, routerWorkload, ns, 0, debugArg)).To(BeTrue())
+				g.Expect(utils.VerifyStatefulSetArgs(k8sClient, ingesterWorkload, ns, 0, debugArg)).To(BeTrue())
+				g.Expect(utils.VerifyStatefulSetArgs(k8sClient, storeWorkload, ns, 0, debugArg)).To(BeTrue())
+				g.Expect(utils.VerifyStatefulSetArgs(k8sClient, rulerWorkload, ns, 0, debugArg)).To(BeTrue())
+				g.Expect(utils.VerifyStatefulSetArgs(k8sClient, compactWorkload, ns, 0, debugArg)).To(BeTrue())
+			}).Should(Succeed())
+			debugApplied = true
+		}
+
+		By("pausing Ruler while selecting a missing Query service")
+		ruler := &monitoringthanosiov1alpha1.ThanosRuler{}
+		key := types.NamespacedName{Name: rulerName, Namespace: ns}
+		Expect(k8sClient.Get(ctx, key, ruler)).To(Succeed())
+		ruler.Spec.Paused = ptr.To(true)
+		ruler.Spec.QueryLabelSelector = &metav1.LabelSelector{MatchLabels: map[string]string{"missing": "true"}}
+		Expect(k8sClient.Update(ctx, ruler)).To(Succeed())
 		Eventually(func(g Gomega) {
-			query := &monitoringthanosiov1alpha1.ThanosQuery{}
-			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: queryName, Namespace: ns}, query)).To(Succeed())
-			g.Expect(query.Status.Paused).To(HaveValue(BeTrue()))
-
-			receive := &monitoringthanosiov1alpha1.ThanosReceive{}
-			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: receiveName, Namespace: ns}, receive)).To(Succeed())
-			g.Expect(receive.Status.Paused).To(HaveValue(BeTrue()))
-
-			store := &monitoringthanosiov1alpha1.ThanosStore{}
-			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: storeName, Namespace: ns}, store)).To(Succeed())
-			g.Expect(store.Status.Paused).To(HaveValue(BeTrue()))
-
-			ruler := &monitoringthanosiov1alpha1.ThanosRuler{}
-			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: rulerName, Namespace: ns}, ruler)).To(Succeed())
+			g.Expect(k8sClient.Get(ctx, key, ruler)).To(Succeed())
 			g.Expect(ruler.Status.Paused).To(HaveValue(BeTrue()))
-
-			compact := &monitoringthanosiov1alpha1.ThanosCompact{}
-			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: compactName, Namespace: ns}, compact)).To(Succeed())
-			g.Expect(compact.Status.Paused).To(HaveValue(BeTrue()))
 		}).Should(Succeed())
 
-		By("verifying no workload picked up the change")
-		Expect(utils.VerifyDeploymentArgs(k8sClient, queryWorkload, ns, 0, debugArg)).To(BeFalse())
-		Expect(utils.VerifyDeploymentArgs(k8sClient, routerWorkload, ns, 0, debugArg)).To(BeFalse())
-		Expect(utils.VerifyStatefulSetArgs(k8sClient, ingesterWorkload, ns, 0, debugArg)).To(BeFalse())
-		Expect(utils.VerifyStatefulSetArgs(k8sClient, storeWorkload, ns, 0, debugArg)).To(BeFalse())
-		Expect(utils.VerifyStatefulSetArgs(k8sClient, rulerWorkload, ns, 0, debugArg)).To(BeFalse())
-		Expect(utils.VerifyStatefulSetArgs(k8sClient, compactWorkload, ns, 0, debugArg)).To(BeFalse())
+		By("clearing pause status even when synchronization fails")
+		ruler.Spec.Paused = ptr.To(false)
+		Expect(k8sClient.Update(ctx, ruler)).To(Succeed())
+		expectPauseStatus(false)
+		Expect(k8sClient.Get(ctx, key, ruler)).To(Succeed())
+		Expect(meta.IsStatusConditionFalse(ruler.Status.Conditions, controller.ConditionReady)).To(BeTrue())
 	})
 })
 
-// pauseAndSetDebug reads each CR fresh, sets Paused and a debug log level in one
-// update, so any version that carries the mutation also carries the pause.
-func pauseAndSetDebug() {
+// setPausedAndDebug updates pause intent and log level together.
+func setPausedAndDebug(paused *bool) {
 	query := &monitoringthanosiov1alpha1.ThanosQuery{}
 	Expect(k8sClient.Get(ctx, types.NamespacedName{Name: queryName, Namespace: ns}, query)).Should(Succeed())
-	query.Spec.Paused = ptr.To(true)
+	query.Spec.Paused = paused
 	query.Spec.CommonFields.LogLevel = ptr.To("debug")
 	Expect(k8sClient.Update(ctx, query)).Should(Succeed())
 
 	receive := &monitoringthanosiov1alpha1.ThanosReceive{}
 	Expect(k8sClient.Get(ctx, types.NamespacedName{Name: receiveName, Namespace: ns}, receive)).Should(Succeed())
-	receive.Spec.Paused = ptr.To(true)
+	receive.Spec.Paused = paused
 	receive.Spec.Router.CommonFields.LogLevel = ptr.To("debug")
 	receive.Spec.Ingester.Hashrings[0].CommonFields.LogLevel = ptr.To("debug")
 	Expect(k8sClient.Update(ctx, receive)).Should(Succeed())
 
 	store := &monitoringthanosiov1alpha1.ThanosStore{}
 	Expect(k8sClient.Get(ctx, types.NamespacedName{Name: storeName, Namespace: ns}, store)).Should(Succeed())
-	store.Spec.Paused = ptr.To(true)
+	store.Spec.Paused = paused
 	store.Spec.CommonFields.LogLevel = ptr.To("debug")
 	Expect(k8sClient.Update(ctx, store)).Should(Succeed())
 
 	ruler := &monitoringthanosiov1alpha1.ThanosRuler{}
 	Expect(k8sClient.Get(ctx, types.NamespacedName{Name: rulerName, Namespace: ns}, ruler)).Should(Succeed())
-	ruler.Spec.Paused = ptr.To(true)
+	ruler.Spec.Paused = paused
 	ruler.Spec.CommonFields.LogLevel = ptr.To("debug")
 	Expect(k8sClient.Update(ctx, ruler)).Should(Succeed())
 
 	comp := &monitoringthanosiov1alpha1.ThanosCompact{}
 	Expect(k8sClient.Get(ctx, types.NamespacedName{Name: compactName, Namespace: ns}, comp)).Should(Succeed())
-	comp.Spec.Paused = ptr.To(true)
+	comp.Spec.Paused = paused
 	comp.Spec.CommonFields.LogLevel = ptr.To("debug")
 	Expect(k8sClient.Update(ctx, comp)).Should(Succeed())
+}
+
+func expectPauseStatus(paused bool) {
+	GinkgoHelper()
+	status := metav1.ConditionFalse
+	if paused {
+		status = metav1.ConditionTrue
+	}
+	Eventually(func(g Gomega) {
+		for _, resource := range []struct{ kind, name string }{
+			{"ThanosQuery", queryName},
+			{"ThanosReceive", receiveName},
+			{"ThanosStore", storeName},
+			{"ThanosRuler", rulerName},
+			{"ThanosCompact", compactName},
+		} {
+			object := &unstructured.Unstructured{}
+			object.SetGroupVersionKind(monitoringthanosiov1alpha1.GroupVersion.WithKind(resource.kind))
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: resource.name, Namespace: ns}, object)).To(Succeed())
+			g.Expect(object.Object["status"]).To(SatisfyAll(
+				HaveKeyWithValue("paused", paused),
+				HaveKeyWithValue("conditions", ContainElement(SatisfyAll(
+					HaveKeyWithValue("type", controller.ConditionPaused),
+					HaveKeyWithValue("status", string(status)),
+				))),
+			))
+		}
+	}).Should(Succeed())
 }

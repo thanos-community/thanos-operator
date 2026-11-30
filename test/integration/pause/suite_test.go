@@ -13,16 +13,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// This suite checks Spec.Paused in isolation. Honoring pause is per-CR and
-// per-reconciler (it never touches the cross-controller watches), so it is
-// order-independent and lives here rather than in the core ordered suite. All
-// five components share one namespace: they are created, allowed to reconcile,
-// then paused together and mutated. Each reconciler writes Status.Paused only
-// from the paused branch, so once every CR reports it we know every controller
-// reconciled the pause+mutation update and skipped it, and we can assert the
-// mutation never reached any workload. That covers Compact and Ruler, which had
-// no pause coverage before. Pause is not feature gated, so the suite runs with
-// the operator default (all gates off).
+// This suite checks pause and resume across all five controllers.
+// Pause status acknowledges skipped spec changes; resume must clear it and apply them.
+// All feature gates remain disabled.
 
 var (
 	k8sClient client.Client
