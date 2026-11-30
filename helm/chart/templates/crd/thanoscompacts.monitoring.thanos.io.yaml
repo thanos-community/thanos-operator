@@ -5387,10 +5387,14 @@ spec:
                     anyOf:
                     - type: integer
                     - type: string
-                    description: Size is the size of the PV storage to be used by
-                      a Thanos component.
+                    description: Size is the positive storage capacity requested for
+                      the component's PVC.
+                    maxLength: 128
                     pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                     x-kubernetes-int-or-string: true
+                    x-kubernetes-validations:
+                    - message: storage size must be greater than zero
+                      rule: 'type(self) == int ? self > 0 : quantity(self).isGreaterThan(quantity(''0''))'
                   storageClass:
                     description: |-
                       StorageClass is the name of the storage class to be used.

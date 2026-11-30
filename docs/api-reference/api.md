@@ -854,7 +854,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `size` _[Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#quantity-resource-api)_ | Size is the size of the PV storage to be used by a Thanos component. |  | Required: \{\} <br /> |
+| `size` _[Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#quantity-resource-api)_ | Size is the positive storage capacity requested for the component's PVC. |  | MaxLength: 128 <br />Required: \{\} <br />XIntOrString: \{\} <br /> |
 | `storageClass` _string_ | StorageClass is the name of the storage class to be used.<br />If not specified, it will use the default storage class. |  | MaxLength: 253 <br />Optional: \{\} <br /> |
 
 

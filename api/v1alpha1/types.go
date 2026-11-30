@@ -44,8 +44,11 @@ type ExternalLabels map[string]string
 
 // StorageConfiguration represents the configuration options for a PVC used by a Thanos component
 type StorageConfiguration struct {
-	// Size is the size of the PV storage to be used by a Thanos component.
+	// Size is the positive storage capacity requested for the component's PVC.
 	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:XIntOrString
+	// +kubebuilder:validation:MaxLength=128
+	// +kubebuilder:validation:XValidation:rule="type(self) == int ? self > 0 : quantity(self).isGreaterThan(quantity('0'))",message="storage size must be greater than zero"
 	Size resource.Quantity `json:"size"`
 	// StorageClass is the name of the storage class to be used.
 	// If not specified, it will use the default storage class.
