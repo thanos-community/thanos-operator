@@ -235,8 +235,8 @@ func (o Options) GetContainerImage() string {
 		o.Image = new(DefaultThanosImage)
 	}
 
-	// If the image already contains a tag (colon), return it as is
-	if strings.Contains(*o.Image, ":") {
+	// Tags and digests contain a colon after the final slash.
+	if strings.LastIndex(*o.Image, ":") > strings.LastIndex(*o.Image, "/") {
 		return *o.Image
 	}
 
