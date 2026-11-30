@@ -130,6 +130,10 @@ var _ = Describe("core", Ordered, func() {
 							ExternalLabels: map[string]string{
 								"receive": "true",
 							},
+							// Keep hashring refresh within the remote-write wait.
+							Additional: v1alpha1.Additional{
+								Args: []string{"--receive.hashrings-file-refresh-interval=5s"},
+							},
 						},
 					},
 				}
