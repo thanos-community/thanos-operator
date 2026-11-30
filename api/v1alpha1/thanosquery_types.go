@@ -74,7 +74,8 @@ type QueryFrontendSpec struct {
 	Replicas int32 `json:"replicas,omitempty"`
 	// CompressResponses enables response compression
 	// +kubebuilder:default=true
-	CompressResponses bool `json:"compressResponses,omitempty"`
+	// +kubebuilder:validation:Optional
+	CompressResponses *bool `json:"compressResponses,omitempty"`
 	// By default, the operator will add the first discoverable Query API to the
 	// Query Frontend, if they have query labels. You can optionally choose to override default
 	// Query selector labels, to select a subset of QueryAPIs to query.
@@ -96,11 +97,13 @@ type QueryFrontendSpec struct {
 	// QueryRangeMaxRetries sets the maximum number of retries for query range requests
 	// +kubebuilder:validation:Minimum=0
 	// +kubebuilder:default=5
-	QueryRangeMaxRetries int `json:"queryRangeMaxRetries,omitempty"`
+	// +kubebuilder:validation:Optional
+	QueryRangeMaxRetries *int32 `json:"queryRangeMaxRetries,omitempty"`
 	// LabelsMaxRetries sets the maximum number of retries for label requests
 	// +kubebuilder:validation:Minimum=0
 	// +kubebuilder:default=5
-	LabelsMaxRetries int `json:"labelsMaxRetries,omitempty"`
+	// +kubebuilder:validation:Optional
+	LabelsMaxRetries *int32 `json:"labelsMaxRetries,omitempty"`
 	// LabelsDefaultTimeRange sets the default time range for label queries
 	// +kubebuilder:validation:Optional
 	LabelsDefaultTimeRange *Duration `json:"labelsDefaultTimeRange,omitempty"`

@@ -15445,6 +15445,7 @@ spec:
                     default: 5
                     description: LabelsMaxRetries sets the maximum number of retries
                       for label requests
+                    format: int32
                     minimum: 0
                     type: integer
                   labelsSplitInterval:
@@ -15547,6 +15548,7 @@ spec:
                     default: 5
                     description: QueryRangeMaxRetries sets the maximum number of retries
                       for query range requests
+                    format: int32
                     minimum: 0
                     type: integer
                   queryRangeResponseCacheConfig:

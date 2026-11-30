@@ -611,6 +611,11 @@ func (in *PodDisruptionBudgetConfig) DeepCopy() *PodDisruptionBudgetConfig {
 func (in *QueryFrontendSpec) DeepCopyInto(out *QueryFrontendSpec) {
 	*out = *in
 	in.CommonFields.DeepCopyInto(&out.CommonFields)
+	if in.CompressResponses != nil {
+		in, out := &in.CompressResponses, &out.CompressResponses
+		*out = new(bool)
+		**out = **in
+	}
 	if in.QueryLabelSelector != nil {
 		in, out := &in.QueryLabelSelector, &out.QueryLabelSelector
 		*out = new(v1.LabelSelector)
@@ -634,6 +639,16 @@ func (in *QueryFrontendSpec) DeepCopyInto(out *QueryFrontendSpec) {
 	if in.LabelsSplitInterval != nil {
 		in, out := &in.LabelsSplitInterval, &out.LabelsSplitInterval
 		*out = new(Duration)
+		**out = **in
+	}
+	if in.QueryRangeMaxRetries != nil {
+		in, out := &in.QueryRangeMaxRetries, &out.QueryRangeMaxRetries
+		*out = new(int32)
+		**out = **in
+	}
+	if in.LabelsMaxRetries != nil {
+		in, out := &in.LabelsMaxRetries, &out.LabelsMaxRetries
+		*out = new(int32)
 		**out = **in
 	}
 	if in.LabelsDefaultTimeRange != nil {

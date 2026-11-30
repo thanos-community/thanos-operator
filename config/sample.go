@@ -46,10 +46,10 @@ func SampleCR(crd CRD) any {
 						LogFormat:       ptr.To("logfmt"),
 					},
 					Replicas:             2,
-					CompressResponses:    true,
+					CompressResponses:    ptr.To(true),
 					LogQueriesLongerThan: ptr.To(thanosv1alpha1.Duration("10s")),
-					LabelsMaxRetries:     3,
-					QueryRangeMaxRetries: 3,
+					LabelsMaxRetries:     ptr.To(int32(3)),
+					QueryRangeMaxRetries: ptr.To(int32(3)),
 					QueryLabelSelector: &metav1.LabelSelector{
 						MatchLabels: map[string]string{
 							"operator.thanos.io/query-api": "true",

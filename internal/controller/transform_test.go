@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -15,6 +17,58 @@ import (
 	"github.com/thanos-community/thanos-operator/api/v1alpha1"
 	"github.com/thanos-community/thanos-operator/internal/pkg/manifests"
 )
+
+func TestQueryFrontendDefaults(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		config      string
+		compression bool
+		rangeRetry  int
+		labelsRetry int
+	}{
+		{name: "omitted", config: `{}`, compression: true, rangeRetry: 5, labelsRetry: 5},
+		{name: "disabled", config: `{"compressResponses":false,"queryRangeMaxRetries":0,"labelsMaxRetries":0}`},
+		{name: "custom", config: `{"compressResponses":true,"queryRangeMaxRetries":3,"labelsMaxRetries":7}`, compression: true, rangeRetry: 3, labelsRetry: 7},
+		{name: "partial", config: `{"queryRangeMaxRetries":0}`, compression: true, labelsRetry: 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var frontend v1alpha1.QueryFrontendSpec
+			require.NoError(t, json.Unmarshal([]byte(tc.config), &frontend))
+			encoded, err := json.Marshal(frontend)
+			require.NoError(t, err)
+
+			var input, output map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal([]byte(tc.config), &input))
+			require.NoError(t, json.Unmarshal(encoded, &output))
+			for _, field := range []string{"compressResponses", "queryRangeMaxRetries", "labelsMaxRetries"} {
+				require.Equal(t, input[field], output[field], "serialized %s", field)
+			}
+
+			var roundTrip v1alpha1.QueryFrontendSpec
+			require.NoError(t, json.Unmarshal(encoded, &roundTrip))
+			query := v1alpha1.ThanosQuery{ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "monitoring"}}
+			query.Spec.QueryFrontend = &roundTrip
+			opts := queryV1Alpha1ToQueryFrontEndOptions(queryV1Alpha1ToQueryFrontEndTransformInput{CRD: query})
+			deployments := 0
+			for _, obj := range opts.Build() {
+				deployment, ok := obj.(*appsv1.Deployment)
+				if !ok {
+					continue
+				}
+				deployments++
+				args := deployment.Spec.Template.Spec.Containers[0].Args
+				if tc.compression {
+					require.Contains(t, args, "--query-frontend.compress-responses")
+				} else {
+					require.NotContains(t, args, "--query-frontend.compress-responses")
+				}
+				require.Contains(t, args, fmt.Sprintf("--query-range.max-retries-per-request=%d", tc.rangeRetry))
+				require.Contains(t, args, fmt.Sprintf("--labels.max-retries-per-request=%d", tc.labelsRetry))
+			}
+			require.Equal(t, 1, deployments)
+		})
+	}
+}
 
 func TestCompactVerticalCompaction(t *testing.T) {
 	for _, tc := range []struct {

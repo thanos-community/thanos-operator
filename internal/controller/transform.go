@@ -111,12 +111,12 @@ func queryV1Alpha1ToQueryFrontEndOptions(in queryV1Alpha1ToQueryFrontEndTransfor
 		QueryService:           QueryNameFromParent(in.CRD.GetName()),
 		QueryPort:              manifestquery.HTTPPort,
 		LogQueriesLongerThan:   manifests.Duration(manifests.OptionalToString(frontend.LogQueriesLongerThan)),
-		CompressResponses:      frontend.CompressResponses,
+		CompressResponses:      ptr.Deref(frontend.CompressResponses, true),
 		ResponseCacheConfig:    toManifestCacheConfig(frontend.QueryRangeResponseCacheConfig),
 		RangeSplitInterval:     manifests.Duration(manifests.OptionalToString(frontend.QueryRangeSplitInterval)),
 		LabelsSplitInterval:    manifests.Duration(manifests.OptionalToString(frontend.LabelsSplitInterval)),
-		RangeMaxRetries:        frontend.QueryRangeMaxRetries,
-		LabelsMaxRetries:       frontend.LabelsMaxRetries,
+		RangeMaxRetries:        int(ptr.Deref(frontend.QueryRangeMaxRetries, 5)),
+		LabelsMaxRetries:       int(ptr.Deref(frontend.LabelsMaxRetries, 5)),
 		LabelsDefaultTimeRange: manifests.Duration(manifests.OptionalToString(frontend.LabelsDefaultTimeRange)),
 	}
 }

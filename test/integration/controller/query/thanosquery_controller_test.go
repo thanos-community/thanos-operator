@@ -215,7 +215,7 @@ var _ = Describe("ThanosQuery Controller", func() {
 						},
 					},
 					Replicas:          2,
-					CompressResponses: true,
+					CompressResponses: ptr.To(true),
 					QueryRangeResponseCacheConfig: &monitoringthanosiov1alpha1.CacheConfig{
 						InMemoryCacheConfig: &monitoringthanosiov1alpha1.InMemoryCacheConfig{
 							MaxItemSize: ptr.To(resourceapi.MustParse("1Mi")),
@@ -225,8 +225,8 @@ var _ = Describe("ThanosQuery Controller", func() {
 					},
 					QueryRangeSplitInterval: &oneh,
 					LabelsSplitInterval:     &thirtym,
-					QueryRangeMaxRetries:    10,
-					LabelsMaxRetries:        5,
+					QueryRangeMaxRetries:    ptr.To(int32(10)),
+					LabelsMaxRetries:        ptr.To(int32(5)),
 				}
 
 				Expect(k8sClient.Update(context.Background(), resource)).Should(Succeed())
