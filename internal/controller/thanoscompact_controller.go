@@ -230,7 +230,7 @@ func (r *ThanosCompactReconciler) updateCondition(ctx context.Context, compact *
 	if r.disableConditionUpdate {
 		return
 	}
-	setReconciliationCondition(&compact.Status.Conditions, condition)
+	setReconciliationCondition(&compact.Status.Conditions, compact.Generation, condition)
 	compact.Status.Paused = new(meta.IsStatusConditionTrue(compact.Status.Conditions, ConditionPaused))
 
 	if err := r.Status().Update(ctx, compact); err != nil {

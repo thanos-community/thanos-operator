@@ -55,7 +55,8 @@ const (
 	ReasonPaused            = "Paused"
 )
 
-func setReconciliationCondition(conditions *[]metav1.Condition, condition metav1.Condition) {
+func setReconciliationCondition(conditions *[]metav1.Condition, generation int64, condition metav1.Condition) {
+	condition.ObservedGeneration = generation
 	meta.SetStatusCondition(conditions, condition)
 	// Ready conditions are written only after the pause check.
 	if condition.Type == ConditionReady {
