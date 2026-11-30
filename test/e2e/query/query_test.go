@@ -34,6 +34,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/utils/ptr"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -107,7 +108,7 @@ var _ = Describe("Thanos Query", Ordered, func() {
 		cr.Spec.QueryFrontend = &v1alpha1.QueryFrontendSpec{
 			CommonFields:         v1alpha1.CommonFields{Version: suite.ThanosVersion()},
 			Replicas:             1,
-			CompressResponses:    true,
+			CompressResponses:    ptr.To(true),
 			LogQueriesLongerThan: &tenSeconds,
 			QueryLabelSelector: &metav1.LabelSelector{
 				MatchLabels: map[string]string{
