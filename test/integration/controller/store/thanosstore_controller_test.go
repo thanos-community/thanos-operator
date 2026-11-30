@@ -32,6 +32,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	resourceapi "k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -75,6 +76,48 @@ config:
 				},
 			})).Should(Succeed())
 		})
+
+		DescribeTable("storage class is immutable",
+			func(before, after *string, allowed bool) {
+				resource := &monitoringthanosiov1alpha1.ThanosStore{
+					ObjectMeta: metav1.ObjectMeta{Name: resourceName, Namespace: ns},
+					Spec: monitoringthanosiov1alpha1.ThanosStoreSpec{
+						Paused: ptr.To(true),
+						StorageConfiguration: monitoringthanosiov1alpha1.StorageConfiguration{
+							Size: resourceapi.MustParse("1Gi"), StorageClass: before,
+						},
+						ObjectStorageConfig: monitoringthanosiov1alpha1.ObjectStorageConfig{
+							LocalObjectReference: corev1.LocalObjectReference{Name: "thanos-objstore"},
+							Key:                  "thanos.yaml",
+						},
+						ShardingStrategy: monitoringthanosiov1alpha1.ShardingStrategy{
+							Type: monitoringthanosiov1alpha1.Block,
+						},
+					},
+				}
+				Expect(k8sClient.Create(ctx, resource)).To(Succeed())
+
+				resource.Spec.StorageConfiguration.StorageClass = after
+				resource.Spec.StorageConfiguration.Size = resourceapi.MustParse("2Gi")
+				err := k8sClient.Update(ctx, resource)
+				if allowed {
+					Expect(err).NotTo(HaveOccurred())
+				} else {
+					Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected an admission error, got %v", err)
+					Expect(err.Error()).To(ContainSubstring("spec.storage.storageClass"))
+				}
+			},
+			Entry("keeps the default class", nil, nil, true),
+			Entry("keeps an explicitly empty class", ptr.To(""), ptr.To(""), true),
+			Entry("keeps a named class", ptr.To("fast"), ptr.To("fast"), true),
+			Entry("cannot add an empty class", nil, ptr.To(""), false),
+			Entry("cannot add a named class", nil, ptr.To("fast"), false),
+			Entry("cannot remove an empty class", ptr.To(""), nil, false),
+			Entry("cannot remove a named class", ptr.To("fast"), nil, false),
+			Entry("cannot replace an empty class", ptr.To(""), ptr.To("fast"), false),
+			Entry("cannot empty a named class", ptr.To("fast"), ptr.To(""), false),
+			Entry("cannot change a named class", ptr.To("fast"), ptr.To("slow"), false),
+		)
 
 		It("should reconcile correctly", func() {
 			firstShard := controller.StoreNameFromParent(resourceName, ptr.To(int32(0)))
