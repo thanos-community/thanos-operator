@@ -202,7 +202,26 @@ func (r *ThanosRulerReconciler) syncResources(ctx context.Context, ruler monitor
 	return nil
 }
 
+func validateRulerMode(mode monitoringthanosiov1alpha1.RulerMode) error {
+	switch mode.Type {
+	case monitoringthanosiov1alpha1.RulerModeStateful:
+		if mode.Stateful == nil || mode.Stateless != nil {
+			return fmt.Errorf("rulerMode.stateful must be specified and rulerMode.stateless must be omitted when type is Stateful")
+		}
+	case monitoringthanosiov1alpha1.RulerModeStateless:
+		if mode.Stateless == nil || mode.Stateful != nil {
+			return fmt.Errorf("rulerMode.stateless must be specified and rulerMode.stateful must be omitted when type is Stateless")
+		}
+	default:
+		return fmt.Errorf("rulerMode.type must be Stateful or Stateless")
+	}
+	return nil
+}
+
 func (r *ThanosRulerReconciler) buildRuler(ctx context.Context, ruler monitoringthanosiov1alpha1.ThanosRuler) (manifests.Buildable, []string, error) {
+	if err := validateRulerMode(ruler.Spec.RulerMode); err != nil {
+		return nil, nil, err
+	}
 	queryEndpoints, err := r.getQueryAPIServiceEndpoints(ctx, ruler)
 	if err != nil {
 		return nil, nil, err
@@ -261,7 +280,7 @@ func (r *ThanosRulerReconciler) buildRuler(ctx context.Context, ruler monitoring
 	opts.Endpoints = queryEndpoints
 	opts.RuleFiles = ruleFiles
 
-	if ruler.Spec.RulerMode.Stateful == nil {
+	if ruler.Spec.RulerMode.Type == monitoringthanosiov1alpha1.RulerModeStateless {
 		receiveEndpoints, err := r.getReceiveServiceEndpoints(ctx, ruler)
 		if err != nil {
 			return nil, nil, err
@@ -733,7 +752,7 @@ func (r *ThanosRulerReconciler) enqueueForService() handler.EventHandler {
 				})
 			}
 
-			if ruler.Spec.RulerMode.Stateless != nil {
+			if ruler.Spec.RulerMode.Type == monitoringthanosiov1alpha1.RulerModeStateless && ruler.Spec.RulerMode.Stateless != nil {
 				receiveSelector, err := manifests.BuildLabelSelectorFrom(ruler.Spec.RulerMode.Stateless.LabelSelector, DefaultRemoteWriteLabels)
 				if err != nil {
 					r.logger.Error(err, "failed to build label selector from stateless ruler label selector", "ruler", ruler.GetName())
@@ -1002,7 +1021,7 @@ func (r *ThanosRulerReconciler) cleanup(ctx context.Context, resource monitoring
 	}
 
 	cleanErrCount += r.pruneOrphanedDerivedConfigMaps(ctx, ns, expectedDerivedConfigMaps)
-	if resource.Spec.RulerMode.Stateful != nil {
+	if resource.Spec.RulerMode.Type == monitoringthanosiov1alpha1.RulerModeStateful {
 		cleanErrCount += r.pruneGeneratedRemoteWriteSecret(ctx, ns, owner)
 	}
 

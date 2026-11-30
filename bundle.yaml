@@ -33236,10 +33236,10 @@ spec:
                 - type
                 type: object
                 x-kubernetes-validations:
-                - message: stateful config required when type is Stateful
-                  rule: 'self.type == ''Stateful'' ? has(self.stateful) : true'
-                - message: stateless config required when type is Stateless
-                  rule: 'self.type == ''Stateless'' ? has(self.stateless) : true'
+                - message: stateful must be specified exactly when type is Stateful
+                  rule: (self.type == 'Stateful') == has(self.stateful)
+                - message: stateless must be specified exactly when type is Stateless
+                  rule: (self.type == 'Stateless') == has(self.stateless)
               secrets:
                 description: |-
                   Secrets defines a list of Secrets in the same namespace as the Thanos components, which shall be mounted into the Thanos Pods.

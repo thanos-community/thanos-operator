@@ -145,7 +145,7 @@ func rulerV1Alpha1ToOptions(in rulerV1Alpha1TransformInput) manifestruler.Option
 		ConfigReloaderImage: in.ConfigReloaderImage,
 	}
 
-	if in.CRD.Spec.RulerMode.Stateful != nil {
+	if in.CRD.Spec.RulerMode.Type == v1alpha1.RulerModeStateful && in.CRD.Spec.RulerMode.Stateful != nil {
 		rulerOpts.ObjStoreSecret = ptr.To(in.CRD.Spec.RulerMode.Stateful.ObjectStorageConfig.ToSecretKeySelector())
 		rulerOpts.Retention = manifests.Duration(in.CRD.Spec.RulerMode.Stateful.Retention)
 		rulerOpts.ExternalLabels = in.CRD.Spec.RulerMode.Stateful.ExternalLabels
