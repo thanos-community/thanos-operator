@@ -335,8 +335,8 @@ func compactV1Alpha1ToOptions(in compactV1Alpha1TransformInput) manifestscompact
 		opts := &manifestscompact.CompactionOptions{}
 		if in.CRD.Spec.CompactConfig != nil {
 			opts.CompactConcurrency = in.CRD.Spec.CompactConfig.CompactConcurrency
-			opts.CompactCleanupInterval = ptr.To(manifests.Duration(*in.CRD.Spec.CompactConfig.CleanupInterval))
-			opts.ConsistencyDelay = ptr.To(manifests.Duration(*in.CRD.Spec.CompactConfig.ConsistencyDelay))
+			opts.CompactCleanupInterval = (*manifests.Duration)(in.CRD.Spec.CompactConfig.CleanupInterval)
+			opts.ConsistencyDelay = (*manifests.Duration)(in.CRD.Spec.CompactConfig.ConsistencyDelay)
 			opts.CompactBlockFetchConcurrency = in.CRD.Spec.CompactConfig.BlockFetchConcurrency
 		}
 		if in.CRD.Spec.VerticalCompactionConfig != nil {
@@ -360,8 +360,8 @@ func compactV1Alpha1ToOptions(in compactV1Alpha1TransformInput) manifestscompact
 		}
 
 		if in.CRD.Spec.BlockViewerGlobalSync != nil {
-			opts.BlockViewerGlobalSyncInterval = ptr.To(manifests.Duration(*in.CRD.Spec.BlockViewerGlobalSync.BlockViewerGlobalSyncInterval))
-			opts.BlockViewerGlobalSyncTimeout = ptr.To(manifests.Duration(*in.CRD.Spec.BlockViewerGlobalSync.BlockViewerGlobalSyncTimeout))
+			opts.BlockViewerGlobalSyncInterval = (*manifests.Duration)(in.CRD.Spec.BlockViewerGlobalSync.BlockViewerGlobalSyncInterval)
+			opts.BlockViewerGlobalSyncTimeout = (*manifests.Duration)(in.CRD.Spec.BlockViewerGlobalSync.BlockViewerGlobalSyncTimeout)
 		}
 		return opts
 	}
