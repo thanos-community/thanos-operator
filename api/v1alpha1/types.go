@@ -147,10 +147,12 @@ type StatefulSetFields struct {
 	PersistentVolumeClaimRetentionPolicy *PersistentVolumeClaimRetentionPolicy `json:"persistentVolumeClaimRetentionPolicy,omitempty"`
 	// TerminationGracePeriodSeconds is the duration in seconds the pod is allowed to terminate gracefully after SIGTERM.
 	// +kubebuilder:validation:Optional
+	// +kubebuilder:validation:Minimum=0
 	TerminationGracePeriodSeconds *int64 `json:"terminationGracePeriodSeconds,omitempty"`
 	// MinReadySeconds is the minimum number of seconds for which a newly created pod should be ready without
 	// any of its container crashing, for it to be considered available.
 	// +kubebuilder:validation:Optional
+	// +kubebuilder:validation:Minimum=0
 	MinReadySeconds *int32 `json:"minReadySeconds,omitempty"`
 }
 
