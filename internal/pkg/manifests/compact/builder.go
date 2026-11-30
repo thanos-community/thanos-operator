@@ -485,7 +485,7 @@ type DebugConfigOptions struct {
 	// AcceptMalformedIndex allows compact to accept blocks with malformed index.
 	AcceptMalformedIndex bool
 	// MaxCompactionLevel is the maximum compaction level to use when compacting blocks.
-	MaxCompactionLevel int32
+	MaxCompactionLevel *int32
 	// HaltOnError halts the compact process on critical compaction error.
 	HaltOnError bool
 }
@@ -499,8 +499,8 @@ func (dc *DebugConfigOptions) toArgs() []string {
 	if dc.AcceptMalformedIndex {
 		args = append(args, "--debug.accept-malformed-index")
 	}
-	if dc.MaxCompactionLevel != 0 {
-		args = append(args, fmt.Sprintf("--debug.max-compaction-level=%d", dc.MaxCompactionLevel))
+	if dc.MaxCompactionLevel != nil {
+		args = append(args, fmt.Sprintf("--debug.max-compaction-level=%d", *dc.MaxCompactionLevel))
 	}
 	if dc.HaltOnError {
 		args = append(args, "--debug.halt-on-error")

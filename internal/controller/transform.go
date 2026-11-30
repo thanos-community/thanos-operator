@@ -370,13 +370,9 @@ func compactV1Alpha1ToOptions(in compactV1Alpha1TransformInput) manifestscompact
 			return nil
 		}
 
-		var mcl int32
-		if in.CRD.Spec.DebugConfig.MaxCompactionLevel != nil {
-			mcl = *in.CRD.Spec.DebugConfig.MaxCompactionLevel
-		}
 		return &manifestscompact.DebugConfigOptions{
 			AcceptMalformedIndex: in.CRD.Spec.DebugConfig.AcceptMalformedIndex != nil && *in.CRD.Spec.DebugConfig.AcceptMalformedIndex,
-			MaxCompactionLevel:   mcl,
+			MaxCompactionLevel:   in.CRD.Spec.DebugConfig.MaxCompactionLevel,
 			HaltOnError:          in.CRD.Spec.DebugConfig.HaltOnError != nil && *in.CRD.Spec.DebugConfig.HaltOnError,
 		}
 	}
