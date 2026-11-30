@@ -266,9 +266,13 @@ func setPausedAndDebug(paused *bool) {
 
 func expectPauseStatus(paused bool) {
 	GinkgoHelper()
-	status := metav1.ConditionFalse
+	pauseCondition := HaveKeyWithValue("type", controller.ConditionPaused)
+	conditionMatcher := Not(ContainElement(pauseCondition))
 	if paused {
-		status = metav1.ConditionTrue
+		conditionMatcher = ContainElement(SatisfyAll(
+			pauseCondition,
+			HaveKeyWithValue("status", string(metav1.ConditionTrue)),
+		))
 	}
 	Eventually(func(g Gomega) {
 		for _, resource := range []struct{ kind, name string }{
@@ -283,10 +287,7 @@ func expectPauseStatus(paused bool) {
 			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: resource.name, Namespace: ns}, object)).To(Succeed())
 			g.Expect(object.Object["status"]).To(SatisfyAll(
 				HaveKeyWithValue("paused", paused),
-				HaveKeyWithValue("conditions", ContainElement(SatisfyAll(
-					HaveKeyWithValue("type", controller.ConditionPaused),
-					HaveKeyWithValue("status", string(status)),
-				))),
+				HaveKeyWithValue("conditions", conditionMatcher),
 			))
 		}
 	}).Should(Succeed())

@@ -53,19 +53,13 @@ const (
 	ReasonReconcileComplete = "ReconcileComplete"
 	ReasonReconcileError    = "ReconcileError"
 	ReasonPaused            = "Paused"
-	ReasonNotPaused         = "NotPaused"
 )
 
 func setReconciliationCondition(conditions *[]metav1.Condition, condition metav1.Condition) {
 	meta.SetStatusCondition(conditions, condition)
 	// Ready conditions are written only after the pause check.
 	if condition.Type == ConditionReady {
-		meta.SetStatusCondition(conditions, metav1.Condition{
-			Type:    ConditionPaused,
-			Status:  metav1.ConditionFalse,
-			Reason:  ReasonNotPaused,
-			Message: "Reconciliation is not paused",
-		})
+		meta.RemoveStatusCondition(conditions, ConditionPaused)
 	}
 }
 
