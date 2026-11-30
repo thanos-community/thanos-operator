@@ -5058,11 +5058,13 @@ spec:
                 description: RuleTenancyConfig is the configuration for the rule tenancy.
                 properties:
                   enforcedTenantIdentifier:
+                    default: tenant_id
                     description: |-
                       EnforcedTenantIdentifier will be injected into each Prometheus rule as a label to enforce tenancy
                       For example if enforcedTenantIdentifier: "tenant_id" then up{} becomes up{tenant_id={TenantSpecifierLabelValue}
                     type: string
                   tenantSpecifierLabel:
+                    default: operator.thanos.io/tenant
                     description: TenantSpecifierLabel is the key of the label of the
                       ConfigMap or PrometheusRule that will be used to set the value
                       of the EnforcedTenantIdentifier
