@@ -363,12 +363,8 @@ func (r *ThanosQueryReconciler) updateCondition(ctx context.Context, query *moni
 	if r.disableConditionUpdate {
 		return
 	}
-	conditions := query.Status.Conditions
-	meta.SetStatusCondition(&conditions, condition)
-	query.Status.Conditions = conditions
-	if condition.Type == ConditionPaused {
-		query.Status.Paused = new(true)
-	}
+	setReconciliationCondition(&query.Status.Conditions, condition)
+	query.Status.Paused = new(meta.IsStatusConditionTrue(query.Status.Conditions, ConditionPaused))
 	if err := r.Status().Update(ctx, query); err != nil {
 		r.logger.Error(err, "failed to update status for ThanosQuery", "name", query.Name)
 	}

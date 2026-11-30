@@ -23,6 +23,8 @@ import (
 	"github.com/go-logr/logr"
 
 	appsv1 "k8s.io/api/apps/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/events"
@@ -52,6 +54,14 @@ const (
 	ReasonReconcileError    = "ReconcileError"
 	ReasonPaused            = "Paused"
 )
+
+func setReconciliationCondition(conditions *[]metav1.Condition, condition metav1.Condition) {
+	meta.SetStatusCondition(conditions, condition)
+	// Ready conditions are written only after the pause check.
+	if condition.Type == ConditionReady {
+		meta.RemoveStatusCondition(conditions, ConditionPaused)
+	}
+}
 
 // ObjectStatusReconciler reconciles status fields of ThanosOperator objects object
 type ObjectStatusReconciler struct {

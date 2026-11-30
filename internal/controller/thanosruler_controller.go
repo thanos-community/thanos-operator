@@ -1055,12 +1055,8 @@ func (r *ThanosRulerReconciler) updateCondition(ctx context.Context, ruler *moni
 	if r.disableConditionUpdate {
 		return
 	}
-	conditions := ruler.Status.Conditions
-	meta.SetStatusCondition(&conditions, condition)
-	ruler.Status.Conditions = conditions
-	if condition.Type == ConditionPaused {
-		ruler.Status.Paused = new(true)
-	}
+	setReconciliationCondition(&ruler.Status.Conditions, condition)
+	ruler.Status.Paused = new(meta.IsStatusConditionTrue(ruler.Status.Conditions, ConditionPaused))
 	if err := r.Status().Update(ctx, ruler); err != nil {
 		r.logger.Error(err, "failed to update status for ThanosRuler", "name", ruler.Name)
 	}

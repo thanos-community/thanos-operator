@@ -248,12 +248,8 @@ func (r *ThanosStoreReconciler) updateCondition(ctx context.Context, store *moni
 	if r.disableConditionUpdate {
 		return
 	}
-	conditions := store.Status.Conditions
-	meta.SetStatusCondition(&conditions, condition)
-	store.Status.Conditions = conditions
-	if condition.Type == ConditionPaused {
-		store.Status.Paused = new(true)
-	}
+	setReconciliationCondition(&store.Status.Conditions, condition)
+	store.Status.Paused = new(meta.IsStatusConditionTrue(store.Status.Conditions, ConditionPaused))
 	if err := r.Status().Update(ctx, store); err != nil {
 		r.logger.Error(err, "failed to update status for ThanosStore", "name", store.Name)
 	}
