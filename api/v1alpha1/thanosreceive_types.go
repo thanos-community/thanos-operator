@@ -97,6 +97,7 @@ type IngesterSpec struct {
 	// +kubebuilder:validation:Required
 	DefaultObjectStorageConfig ObjectStorageConfig `json:"defaultObjectStorageConfig,omitempty"`
 	// Hashrings is a list of hashrings to route to.
+	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:MaxItems=100
 	// +kubebuilder:validation:Required
 	// +listType=map

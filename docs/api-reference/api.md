@@ -422,7 +422,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `defaultObjectStorageConfig` _[ObjectStorageConfig](#objectstorageconfig)_ | DefaultObjectStorageConfig is the secret that contains the object storage configuration for the ingest components.<br />Can be overridden by the ObjectStorageConfig in the IngesterHashringSpec per hashring. |  | Required: \{\} <br /> |
-| `hashrings` _[IngesterHashringSpec](#ingesterhashringspec) array_ | Hashrings is a list of hashrings to route to. |  | MaxItems: 100 <br />Required: \{\} <br /> |
+| `hashrings` _[IngesterHashringSpec](#ingesterhashringspec) array_ | Hashrings is a list of hashrings to route to. |  | MaxItems: 100 <br />MinItems: 1 <br />Required: \{\} <br /> |
 | `additionalArgs` _string array_ | Additional arguments to pass to the Thanos components.<br />An additional argument will override an existing argument provided by the operator if there is a conflict. |  | Optional: \{\} <br /> |
 | `additionalContainers` _[Container](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#container-v1-core) array_ | Additional containers to add to the Thanos components. |  | Optional: \{\} <br /> |
 | `additionalVolumes` _[Volume](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#volume-v1-core) array_ | Additional volumes to add to the Thanos components. |  | Optional: \{\} <br /> |
