@@ -19,6 +19,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -77,6 +78,47 @@ config:
 				},
 			})).Should(Succeed())
 		})
+
+		DescribeTable("validates storage size on create and update", func(size any, valid bool) {
+			newStore := func(name string, size any) *unstructured.Unstructured {
+				return &unstructured.Unstructured{Object: map[string]any{
+					"apiVersion": monitoringthanosiov1alpha1.GroupVersion.String(),
+					"kind":       "ThanosStore",
+					"metadata":   map[string]any{"name": name, "namespace": ns},
+					"spec": map[string]any{
+						"paused":              true,
+						"storage":             map[string]any{"size": size},
+						"objectStorageConfig": map[string]any{"name": "thanos-objstore", "key": "thanos.yaml"},
+						"shardingStrategy":    map[string]any{"type": "block"},
+					},
+				}}
+			}
+			checkResult := func(err error) {
+				GinkgoHelper()
+				if valid {
+					Expect(err).NotTo(HaveOccurred())
+				} else {
+					Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected invalid storage size, got %v", err)
+					Expect(err.Error()).To(ContainSubstring("spec.storage.size"))
+				}
+			}
+			checkResult(k8sClient.Create(ctx, newStore("create", size)))
+			existing := newStore("update", "1m")
+			Expect(k8sClient.Create(ctx, existing)).To(Succeed())
+			Expect(unstructured.SetNestedField(existing.Object, size, "spec", "storage", "size")).To(Succeed())
+			checkResult(k8sClient.Update(ctx, existing))
+		},
+			Entry("positive quantity", "1Gi", true),
+			Entry("positive fractional quantity", "1m", true),
+			Entry("positive numeric value", int64(1), true),
+			Entry("quantity at the text limit", strings.Repeat("0", 127)+"1", true),
+			Entry("quantity above the text limit", strings.Repeat("0", 128)+"1", false),
+			Entry("zero quantity", "0Gi", false),
+			Entry("negative quantity", "-1Gi", false),
+			Entry("zero numeric value", int64(0), false),
+			Entry("negative numeric value", int64(-1), false),
+			Entry("invalid quantity", "1e1.1", false),
+		)
 
 		It("should reconcile correctly", func() {
 			firstShard := controller.StoreNameFromParent(resourceName, ptr.To(int32(0)))
