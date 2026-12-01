@@ -4753,12 +4753,14 @@ spec:
                       fetching/uploading block files from object storage.
                       Only used for Compactor, no-op for store gateway
                     format: int32
+                    minimum: 1
                     type: integer
                   blockMetaFetchConcurrency:
                     default: 32
                     description: BlockMetaFetchConcurrency is the number of goroutines
                       to use when fetching block metadata from object storage.
                     format: int32
+                    minimum: 1
                     type: integer
                 type: object
               blockViewerGlobalSync:

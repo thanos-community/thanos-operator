@@ -32,6 +32,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -234,6 +235,21 @@ config:
 					name := compact.Options{Options: manifests.Options{Owner: resourceName}}.GetGeneratedResourceName()
 					return verifier.Verify(k8sClient, name, ns)
 				}, time.Second*10).Should(BeTrue())
+			})
+
+			By("validating block worker counts", func() {
+				for _, field := range []string{"blockFilesConcurrency", "blockMetaFetchConcurrency"} {
+					for _, value := range []int32{0, -1, 1} {
+						patch := fmt.Sprintf(`{"spec":{"blockConfig":{"%s":%d}}}`, field, value)
+						err := k8sClient.Patch(ctx, resource, client.RawPatch(types.MergePatchType, []byte(patch)))
+						if value <= 0 {
+							Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected %s to reject %d, got %v", field, value, err)
+							Expect(err.Error()).To(ContainSubstring("spec.blockConfig." + field))
+						} else {
+							Expect(err).NotTo(HaveOccurred())
+						}
+					}
+				}
 			})
 		})
 

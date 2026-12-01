@@ -293,10 +293,12 @@ type BlockConfig struct {
 	// fetching/uploading block files from object storage.
 	// Only used for Compactor, no-op for store gateway
 	// +kubebuilder:default=1
+	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Optional
 	BlockFilesConcurrency *int32 `json:"blockFilesConcurrency,omitempty"`
 	// BlockMetaFetchConcurrency is the number of goroutines to use when fetching block metadata from object storage.
 	// +kubebuilder:default=32
+	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Optional
 	BlockMetaFetchConcurrency *int32 `json:"blockMetaFetchConcurrency,omitempty"`
 }
