@@ -882,8 +882,8 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `storeLimitsRequestSamples` _integer_ | StoreLimitsRequestSamples is the maximum samples allowed for a single StoreAPI Series request.<br />0 means no limit. | 0 |  |
-| `storeLimitsRequestSeries` _integer_ | StoreLimitsRequestSeries is the maximum series allowed for a single StoreAPI Series request.<br />0 means no limit. | 0 |  |
+| `storeLimitsRequestSamples` _integer_ | StoreLimitsRequestSamples is the maximum samples allowed for a single StoreAPI Series request.<br />0 means no limit. | 0 | Minimum: 0 <br /> |
+| `storeLimitsRequestSeries` _integer_ | StoreLimitsRequestSeries is the maximum series allowed for a single StoreAPI Series request.<br />0 means no limit. | 0 | Minimum: 0 <br /> |
 
 
 #### TSDBConfig

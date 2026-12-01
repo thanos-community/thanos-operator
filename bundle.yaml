@@ -22156,6 +22156,7 @@ spec:
                                 StoreLimitsRequestSamples is the maximum samples allowed for a single StoreAPI Series request.
                                 0 means no limit.
                               format: int64
+                              minimum: 0
                               type: integer
                             storeLimitsRequestSeries:
                               default: 0
@@ -22163,6 +22164,7 @@ spec:
                                 StoreLimitsRequestSeries is the maximum series allowed for a single StoreAPI Series request.
                                 0 means no limit.
                               format: int64
+                              minimum: 0
                               type: integer
                           type: object
                         tenancyConfig:
@@ -39252,6 +39254,7 @@ spec:
                       StoreLimitsRequestSamples is the maximum samples allowed for a single StoreAPI Series request.
                       0 means no limit.
                     format: int64
+                    minimum: 0
                     type: integer
                   storeLimitsRequestSeries:
                     default: 0
@@ -39259,6 +39262,7 @@ spec:
                       StoreLimitsRequestSeries is the maximum series allowed for a single StoreAPI Series request.
                       0 means no limit.
                     format: int64
+                    minimum: 0
                     type: integer
                 type: object
               terminationGracePeriodSeconds:
