@@ -43,6 +43,7 @@ type InMemoryCacheConfig struct {
 type ExternalLabels map[string]string
 
 // StorageConfiguration represents the configuration options for a PVC used by a Thanos component
+// +kubebuilder:validation:XValidation:rule="has(self.storageClass) == has(oldSelf.storageClass)",message="storageClass is immutable",fieldPath=".storageClass"
 type StorageConfiguration struct {
 	// Size is the size of the PV storage to be used by a Thanos component.
 	// +kubebuilder:validation:Required

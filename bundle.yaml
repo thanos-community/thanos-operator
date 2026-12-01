@@ -5416,6 +5416,10 @@ spec:
                 required:
                 - size
                 type: object
+                x-kubernetes-validations:
+                - fieldPath: .storageClass
+                  message: storageClass is immutable
+                  rule: has(self.storageClass) == has(oldSelf.storageClass)
               terminationGracePeriodSeconds:
                 description: TerminationGracePeriodSeconds is the duration in seconds
                   the pod is allowed to terminate gracefully after SIGTERM.
@@ -22146,6 +22150,10 @@ spec:
                           required:
                           - size
                           type: object
+                          x-kubernetes-validations:
+                          - fieldPath: .storageClass
+                            message: storageClass is immutable
+                            rule: has(self.storageClass) == has(oldSelf.storageClass)
                         storeLimitsOptions:
                           description: StoreLimitsOptions is the configuration for
                             the store API limits options.
@@ -33517,6 +33525,10 @@ spec:
                 required:
                 - size
                 type: object
+                x-kubernetes-validations:
+                - fieldPath: .storageClass
+                  message: storageClass is immutable
+                  rule: has(self.storageClass) == has(oldSelf.storageClass)
               terminationGracePeriodSeconds:
                 description: TerminationGracePeriodSeconds is the duration in seconds
                   the pod is allowed to terminate gracefully after SIGTERM.
@@ -39244,6 +39256,10 @@ spec:
                 required:
                 - size
                 type: object
+                x-kubernetes-validations:
+                - fieldPath: .storageClass
+                  message: storageClass is immutable
+                  rule: has(self.storageClass) == has(oldSelf.storageClass)
               storeLimitsOptions:
                 description: StoreLimitsOptions allows configuration of the store
                   API limits.

@@ -5402,6 +5402,10 @@ spec:
                 required:
                 - size
                 type: object
+                x-kubernetes-validations:
+                - fieldPath: .storageClass
+                  message: storageClass is immutable
+                  rule: has(self.storageClass) == has(oldSelf.storageClass)
               terminationGracePeriodSeconds:
                 description: TerminationGracePeriodSeconds is the duration in seconds
                   the pod is allowed to terminate gracefully after SIGTERM.

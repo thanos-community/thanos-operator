@@ -5275,6 +5275,10 @@ spec:
                           required:
                           - size
                           type: object
+                          x-kubernetes-validations:
+                          - fieldPath: .storageClass
+                            message: storageClass is immutable
+                            rule: has(self.storageClass) == has(oldSelf.storageClass)
                         storeLimitsOptions:
                           description: StoreLimitsOptions is the configuration for
                             the store API limits options.
