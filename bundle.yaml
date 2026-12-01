@@ -21674,9 +21674,11 @@ spec:
                           type: object
                         asyncForwardWorkerCount:
                           default: 5
-                          description: AsyncForwardWorkerCount is the number of concurrent
-                            workers processing forwarding of remote-write requests.
+                          description: |-
+                            AsyncForwardWorkerCount is the number of concurrent workers processing forwarding of remote-write requests.
+                            Zero uses one worker.
                           format: int64
+                          minimum: 0
                           type: integer
                         baseImage:
                           description: Base container image (without tags) to use
