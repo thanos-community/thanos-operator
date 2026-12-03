@@ -38,8 +38,6 @@ Usage of ./bin/manager:
     	Experimental feature to enable. Repeat for multiple features. Available features: service-monitor, prometheus-rule, kube-resource-sync, otel-sidecar, volume-resize.
   -enable-http2
     	If set, HTTP/2 will be enabled for the metrics and webhook servers
-  -feature-gate-config-file string
-    	Path to a YAML file containing per-feature configuration. This file is optional; if missing, defaults apply. (default "/etc/thanos-operator/feature-gates.yaml")
   -health-probe-bind-address string
     	The address the probe endpoint binds to. (default ":8081")
   -kubeconfig string
@@ -62,8 +60,6 @@ Usage of ./bin/manager:
     	The path to the client CA certificate file for mutual TLS authentication.
   -metrics-secure
     	If set the metrics endpoint is served securely
-  -watch-namespace string
-    	Namespace to watch. Empty watches all namespaces.
 ```
 
 CRDs supported by this operator are defined in [./config/crd/bases](./config/crd/bases/). Operator deployment manifests are defined in [./config/manager](./config/manager/). To edit and build configuration refer to [CRD docs](docs/api-reference/api.md).
