@@ -1,10 +1,11 @@
 ## Maintainers of Thanos Operator
 
-| Name                | Email                    | CNCF Slack           | GitHub                                             | Company |
-|---------------------|--------------------------|----------------------|----------------------------------------------------|---------|
-| Coleen Iona Quadros | coleen_quadros@yahoo.com | `@Coleen Quadros`    | [@coleenquadros](https://github.com/coleenquadros) | Red Hat |
-| Philip Gough        | philip.p.gough@gmail.com | `@pgough`            | [@PhilipGough](https://github.com/PhilipGough)     | Red Hat |
-| Saswata Mukherjee   | saswataminsta@yahoo.com  | `@Saswata Mukherjee` | [@saswatamcode](https://github.com/saswatamcode)   | Red Hat |
+| Name                | Email                       | CNCF Slack           | GitHub                                             | Company |
+|---------------------|-----------------------------|----------------------|----------------------------------------------------|---------|
+| Coleen Iona Quadros | coleen_quadros@yahoo.com    | `@Coleen Quadros`    | [@coleenquadros](https://github.com/coleenquadros) | Red Hat |
+| Philip Gough        | philip.p.gough@gmail.com    | `@pgough`            | [@PhilipGough](https://github.com/PhilipGough)     | Red Hat |
+| Saswata Mukherjee   | saswataminsta@yahoo.com     | `@Saswata Mukherjee` | [@saswatamcode](https://github.com/saswatamcode)   | Red Hat |
+| Thibault Mangé      | thibaultmange.oss@gmail.com | `@Thibault Mangé`    | [@thibaultmg](https://github.com/thibaultmg)       | Red Hat |
 
 Please reach any of the maintainers on slack (#thanos-operaotr on https://slack.cncf.io) or email if you want to help.
 
