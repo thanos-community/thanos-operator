@@ -137,7 +137,8 @@ type ThanosStore struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec   ThanosStoreSpec   `json:"spec,omitempty"`
+	// +kubebuilder:validation:Required
+	Spec   ThanosStoreSpec   `json:"spec"`
 	Status ThanosStoreStatus `json:"status,omitempty"`
 }
 

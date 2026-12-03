@@ -236,7 +236,8 @@ type ThanosReceive struct {
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
 	// Spec defines the desired state of ThanosReceive
-	Spec ThanosReceiveSpec `json:"spec,omitempty"`
+	// +kubebuilder:validation:Required
+	Spec ThanosReceiveSpec `json:"spec"`
 	// Status defines the observed state of ThanosReceive
 	Status ThanosReceiveStatus `json:"status,omitempty"`
 }

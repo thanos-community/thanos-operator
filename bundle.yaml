@@ -5788,6 +5788,8 @@ spec:
                   component.
                 type: object
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true
@@ -28057,6 +28059,8 @@ spec:
                 - updatedReplicas
                 type: object
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true
@@ -33854,6 +33858,8 @@ spec:
                 format: int32
                 type: integer
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true
@@ -39628,6 +39634,8 @@ spec:
                 description: ShardStatuses is a map of shard statuses to shard numbers.
                 type: object
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true

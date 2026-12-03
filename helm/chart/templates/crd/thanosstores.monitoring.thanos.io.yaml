@@ -5770,6 +5770,8 @@ spec:
                 description: ShardStatuses is a map of shard statuses to shard numbers.
                 type: object
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true
