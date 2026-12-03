@@ -200,11 +200,7 @@ type stats struct {
 
 func (r *ObjectStatusReconciler) getDeploymentStatuses(ctx context.Context, object client.Object) []stats {
 	var deploymentList appsv1.DeploymentList
-	listOpts := []client.ListOption{
-		client.InNamespace(object.GetNamespace()),
-		client.MatchingLabels(object.GetLabels()),
-	}
-	err := r.List(ctx, &deploymentList, listOpts...)
+	err := r.List(ctx, &deploymentList, client.InNamespace(object.GetNamespace()))
 	if err != nil {
 		r.logger.Error(err, "failed to list deployments")
 		return nil
@@ -247,11 +243,7 @@ func (r *ObjectStatusReconciler) getDeploymentStatuses(ctx context.Context, obje
 
 func (r *ObjectStatusReconciler) getStatefulsetStatuses(ctx context.Context, object client.Object) []stats {
 	var statefulsetList appsv1.StatefulSetList
-	listOpts := []client.ListOption{
-		client.InNamespace(object.GetNamespace()),
-		client.MatchingLabels(object.GetLabels()),
-	}
-	err := r.List(ctx, &statefulsetList, listOpts...)
+	err := r.List(ctx, &statefulsetList, client.InNamespace(object.GetNamespace()))
 	if err != nil {
 		r.logger.Error(err, "failed to list statefulsets")
 		return nil
