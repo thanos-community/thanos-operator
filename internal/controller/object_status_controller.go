@@ -212,6 +212,7 @@ func (r *ObjectStatusReconciler) getDeploymentStatuses(ctx context.Context, obje
 		for _, ownerRef := range deployment.OwnerReferences {
 			if ownerRef.APIVersion == object.GetObjectKind().GroupVersionKind().GroupVersion().String() &&
 				ownerRef.Kind == object.GetObjectKind().GroupVersionKind().Kind &&
+				ownerRef.UID == object.GetUID() &&
 				ownerRef.Name == object.GetName() {
 				isOwned = true
 				break
@@ -255,6 +256,7 @@ func (r *ObjectStatusReconciler) getStatefulsetStatuses(ctx context.Context, obj
 		for _, ownerRef := range statefulset.OwnerReferences {
 			if ownerRef.APIVersion == object.GetObjectKind().GroupVersionKind().GroupVersion().String() &&
 				ownerRef.Kind == object.GetObjectKind().GroupVersionKind().Kind &&
+				ownerRef.UID == object.GetUID() &&
 				ownerRef.Name == object.GetName() {
 				isOwned = true
 				break
