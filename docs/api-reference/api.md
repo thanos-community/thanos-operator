@@ -174,7 +174,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `compactConcurrency` _integer_ | CompactConcurrency is the number of goroutines to use when compacting blocks. | 1 | Optional: \{\} <br /> |
+| `compactConcurrency` _integer_ | CompactConcurrency is the number of goroutines to use when compacting blocks. | 1 | Minimum: 1 <br />Optional: \{\} <br /> |
 | `blockFetchConcurrency` _integer_ | BlockFetchConcurrency is the number of goroutines to use when fetching blocks from object storage. | 1 | Optional: \{\} <br /> |
 | `cleanupInterval` _[Duration](#duration)_ | CleanupInterval configures how often we should clean up partially uploaded blocks and blocks<br />that are marked for deletion.<br />Cleaning happens at the end of an iteration.<br />Setting this to 0s disables the cleanup. | 5m | Optional: \{\} <br />Pattern: `^(-?(0\|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)\|([0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}T[0-9]\{2\}:[0-9]\{2\}:[0-9]\{2\}(\.[0-9]+)?(Z\|[+-][0-9]\{2\}:[0-9]\{2\})))$` <br /> |
 | `blockConsistencyDelay` _[Duration](#duration)_ | ConsistencyDelay is the minimum age of fresh (non-compacted) blocks before they are being processed.<br />Malformed blocks older than the maximum of consistency-delay and 48h0m0s will be removed. | 30m | Optional: \{\} <br />Pattern: `^(-?(0\|(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?)\|([0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}T[0-9]\{2\}:[0-9]\{2\}:[0-9]\{2\}(\.[0-9]+)?(Z\|[+-][0-9]\{2\}:[0-9]\{2\})))$` <br /> |
@@ -233,7 +233,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `disable` _boolean_ | Disable downsampling. | false |  |
-| `downsamplingConcurrency` _integer_ | Concurrency is the number of goroutines to use when downsampling blocks. | 1 | Optional: \{\} <br /> |
+| `downsamplingConcurrency` _integer_ | Concurrency is the number of goroutines to use when downsampling blocks. | 1 | Minimum: 1 <br />Optional: \{\} <br /> |
 
 
 #### Duration

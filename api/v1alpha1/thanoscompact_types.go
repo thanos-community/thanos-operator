@@ -103,6 +103,7 @@ type CompactConfig struct {
 	// CompactConcurrency is the number of goroutines to use when compacting blocks.
 	// +kubebuilder:default=1
 	// +kubebuilder:validation:Optional
+	// +kubebuilder:validation:Minimum=1
 	CompactConcurrency *int32 `json:"compactConcurrency,omitempty"`
 	// BlockFetchConcurrency is the number of goroutines to use when fetching blocks from object storage.
 	// +kubebuilder:default=1
@@ -160,6 +161,7 @@ type DownsamplingConfig struct {
 	// Concurrency is the number of goroutines to use when downsampling blocks.
 	// +kubebuilder:default=1
 	// +kubebuilder:validation:Optional
+	// +kubebuilder:validation:Minimum=1
 	Concurrency *int32 `json:"downsamplingConcurrency,omitempty"`
 }
 

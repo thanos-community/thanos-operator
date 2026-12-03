@@ -4823,6 +4823,7 @@ spec:
                     description: CompactConcurrency is the number of goroutines to
                       use when compacting blocks.
                     format: int32
+                    minimum: 1
                     type: integer
                 type: object
               configMaps:
@@ -4868,6 +4869,7 @@ spec:
                     description: Concurrency is the number of goroutines to use when
                       downsampling blocks.
                     format: int32
+                    minimum: 1
                     type: integer
                 type: object
               imagePullPolicy:
