@@ -123,6 +123,45 @@ var _ = Describe("ThanosQuery Controller", func() {
 				}, time.Minute*1).Should(Succeed())
 			})
 
+			By("skipping a store-api service without a grpc port", func() {
+				noGRPC := &corev1.Service{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      "store-without-grpc",
+						Namespace: ns,
+						Labels:    manifestsstore.GetRequiredStoreServiceLabel(),
+					},
+					Spec: corev1.ServiceSpec{
+						Ports: []corev1.ServicePort{{Name: "http", Port: 10902, TargetPort: intstr.FromInt32(10902)}},
+					},
+				}
+				// Sorts after noGRPC, so a reconcile that stopped on the bad
+				// service could not have written it.
+				later := &corev1.Service{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      "zz-store-after",
+						Namespace: ns,
+						Labels:    manifestsstore.GetRequiredStoreServiceLabel(),
+					},
+					Spec: corev1.ServiceSpec{
+						Ports: []corev1.ServicePort{receivePort},
+					},
+				}
+				Expect(k8sClient.Create(context.Background(), noGRPC)).Should(Succeed())
+				Expect(k8sClient.Create(context.Background(), later)).Should(Succeed())
+
+				expect := fmt.Sprintf("endpoints:\n- address: dnssrv+_grpc._tcp.%s.%s.svc\n- address: dnssrv+_grpc._tcp.zz-store-after.%s.svc\n", receiveSvcName, ns, ns)
+				EventuallyWithOffset(1, func() error {
+					return utils.ConfigMapDataMatches(k8sClient, controller.QueryNameFromParent(resourceName), ns, "endpoints.yaml", expect)
+				}, time.Minute*1).Should(Succeed())
+
+				Expect(k8sClient.Delete(context.Background(), noGRPC)).Should(Succeed())
+				Expect(k8sClient.Delete(context.Background(), later)).Should(Succeed())
+				expect = fmt.Sprintf("endpoints:\n- address: dnssrv+_grpc._tcp.%s.%s.svc\n", receiveSvcName, ns)
+				EventuallyWithOffset(1, func() error {
+					return utils.ConfigMapDataMatches(k8sClient, controller.QueryNameFromParent(resourceName), ns, "endpoints.yaml", expect)
+				}, time.Minute*1).Should(Succeed())
+			})
+
 			By("verifying query annotations", func() {
 				EventuallyWithOffset(1, func() error {
 					var objs []client.Object

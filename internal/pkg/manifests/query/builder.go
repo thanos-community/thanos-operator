@@ -84,15 +84,8 @@ func (opts Options) Valid() error {
 	if opts.getOwner() == "" {
 		return fmt.Errorf("owner cannot be empty")
 	}
-	for _, volume := range opts.Additional.Volumes {
-		if volume.Name == endpointSDVolumeName {
-			return fmt.Errorf("volume name %q is reserved for the querier endpoint file", endpointSDVolumeName)
-		}
-	}
-	for _, mount := range opts.Additional.VolumeMounts {
-		if mount.Name == endpointSDVolumeName || mount.MountPath == endpointSDMountPath {
-			return fmt.Errorf("volume mount %q at %q collides with the querier endpoint file", mount.Name, mount.MountPath)
-		}
+	if err := opts.validateEndpointSD(); err != nil {
+		return err
 	}
 	return nil
 }
@@ -186,12 +179,27 @@ func newQueryDeployment(opts Options, selectorLabels, objectMetaLabels map[strin
 		TerminationMessagePolicy: corev1.TerminationMessageFallbackToLogsOnError,
 		TerminationMessagePath:   corev1.TerminationMessagePathDefault,
 		Args:                     queryArgs(opts),
+	}
+
+	var volumes []corev1.Volume
+	if opts.usesEndpointSDFile() {
 		// Directory mount. A subPath mount ignores later ConfigMap updates.
-		VolumeMounts: []corev1.VolumeMount{{
+		queryContainer.VolumeMounts = []corev1.VolumeMount{{
 			Name:      endpointSDVolumeName,
 			MountPath: endpointSDMountPath,
 			ReadOnly:  true,
-		}},
+		}}
+		// Not optional: Thanos exits at startup when the file is missing, so a
+		// pod that waits in ContainerCreating for the ConfigMap is the better
+		// failure. The controller writes the ConfigMap before the Deployment.
+		volumes = []corev1.Volume{{
+			Name: endpointSDVolumeName,
+			VolumeSource: corev1.VolumeSource{
+				ConfigMap: &corev1.ConfigMapVolumeSource{
+					LocalObjectReference: corev1.LocalObjectReference{Name: name},
+				},
+			},
+		}}
 	}
 
 	deployment := &appsv1.Deployment{
@@ -218,16 +226,7 @@ func newQueryDeployment(opts Options, selectorLabels, objectMetaLabels map[strin
 					Affinity:           &podAffinity,
 					Containers:         []corev1.Container{queryContainer},
 					ServiceAccountName: name,
-					Volumes: []corev1.Volume{{
-						Name: endpointSDVolumeName,
-						VolumeSource: corev1.VolumeSource{
-							ConfigMap: &corev1.ConfigMapVolumeSource{
-								LocalObjectReference: corev1.LocalObjectReference{
-									Name: name,
-								},
-							},
-						},
-					}},
+					Volumes:            volumes,
 				},
 			},
 		},
@@ -314,10 +313,18 @@ func queryArgs(opts Options) []string {
 		args = append(args, fmt.Sprintf("--query.replica-label=%s", label))
 	}
 
-	args = append(args,
-		fmt.Sprintf("--endpoint.sd-config-file=%s/%s", endpointSDMountPath, endpointSDConfigKey),
-		fmt.Sprintf("--endpoint.sd-config-reload-interval=%s", endpointSDReloadInterval),
-	)
+	if opts.usesEndpointSDFile() {
+		args = append(args,
+			fmt.Sprintf("%s=%s/%s", endpointSDFileFlag, endpointSDMountPath, endpointSDConfigKey),
+			fmt.Sprintf("--endpoint.sd-config-reload-interval=%s", endpointSDReloadInterval),
+		)
+	} else {
+		// Older releases take endpoints only as flags, so a store change still
+		// rolls the querier there.
+		for _, ep := range sortedEndpoints(opts.Endpoints) {
+			args = append(args, ep.legacyFlag())
+		}
+	}
 
 	return manifests.PruneEmptyArgs(args)
 }

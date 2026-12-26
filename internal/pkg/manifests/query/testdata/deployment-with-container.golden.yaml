@@ -67,8 +67,8 @@ spec:
         - --query.auto-downsampling
         - --query.promql-engine=thanos
         - --query.max-concurrent=20
-        - --endpoint.sd-config-file=/etc/thanos/endpoint-sd/endpoints.yaml
-        - --endpoint.sd-config-reload-interval=30s
+        - --endpoint.sd-config-file=/etc/thanos-operator/endpoint-sd/endpoints.yaml
+        - --endpoint.sd-config-reload-interval=5s
         image: some-custom-image:v0.42.0
         imagePullPolicy: IfNotPresent
         livenessProbe:
@@ -104,7 +104,7 @@ spec:
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: FallbackToLogsOnError
         volumeMounts:
-        - mountPath: /etc/thanos/endpoint-sd
+        - mountPath: /etc/thanos-operator/endpoint-sd
           name: endpoint-sd-config
           readOnly: true
       - args:

@@ -157,7 +157,20 @@ func (r *ThanosQueryReconciler) syncResources(ctx context.Context, query monitor
 	}
 
 	expectedResources := []string{querier.GetGeneratedResourceName()}
-	objs = append(objs, querier.Build()...)
+	// The querier Deployment mounts the endpoint ConfigMap. Write ConfigMaps
+	// first and stop if that fails, so the Deployment never points new pods
+	// at a ConfigMap that does not exist.
+	var configMaps []client.Object
+	for _, obj := range querier.Build() {
+		if _, ok := obj.(*corev1.ConfigMap); ok {
+			configMaps = append(configMaps, obj)
+			continue
+		}
+		objs = append(objs, obj)
+	}
+	if errCount := r.handler.CreateOrUpdate(ctx, query.GetNamespace(), &query, configMaps); errCount > 0 {
+		return fmt.Errorf("failed to create or update %d ConfigMaps for the querier", errCount)
+	}
 
 	if query.Spec.QueryFrontend != nil {
 		r.recorder.Eventf(&query, nil, corev1.EventTypeNormal, "BuildingQueryFrontend", "Build", "Building Query Frontend resources")
@@ -213,12 +226,11 @@ func (r *ThanosQueryReconciler) getStoreAPIServiceEndpoints(ctx context.Context,
 
 	if len(services.Items) == 0 {
 		r.recorder.Eventf(&query, nil, corev1.EventTypeWarning, "NoEndpointsFound", "Discovery", "No StoreAPI services found")
-		return []manifestquery.Endpoint{}, nil
 	}
 
 	endpointCountByType := make(map[manifests.EndpointType]int)
-	endpoints := make([]manifestquery.Endpoint, len(services.Items))
-	for i, svc := range services.Items {
+	endpoints := make([]manifestquery.Endpoint, 0, len(services.Items))
+	for _, svc := range services.Items {
 
 		port, ok := manifests.IsGrpcServiceWithLabels(&svc, requiredStoreServiceLabels)
 		if !ok {
@@ -231,17 +243,19 @@ func (r *ThanosQueryReconciler) getStoreAPIServiceEndpoints(ctx context.Context,
 
 		etype := r.getServiceTypeFromLabel(svc.ObjectMeta)
 
-		endpoints[i] = manifestquery.Endpoint{
+		endpoints = append(endpoints, manifestquery.Endpoint{
 			ServiceName: svc.GetName(),
 			Port:        port,
 			Namespace:   svc.GetNamespace(),
 			Type:        etype,
-		}
+		})
 		endpointCountByType[etype]++
 	}
 
-	for etype, count := range endpointCountByType {
-		r.metrics.EndpointsConfigured.WithLabelValues(string(etype), query.GetName(), query.GetNamespace()).Set(float64(count))
+	// Set every type, so a type whose last Service went away drops to zero
+	// instead of keeping its old count.
+	for _, etype := range []manifests.EndpointType{manifests.RegularLabel, manifests.StrictLabel, manifests.GroupLabel, manifests.GroupStrictLabel} {
+		r.metrics.EndpointsConfigured.WithLabelValues(string(etype), query.GetName(), query.GetNamespace()).Set(float64(endpointCountByType[etype]))
 	}
 
 	sort.Slice(endpoints, func(i, j int) bool {
