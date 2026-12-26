@@ -149,8 +149,6 @@ func (r *ThanosQueryReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 }
 
 func (r *ThanosQueryReconciler) syncResources(ctx context.Context, query monitoringthanosiov1alpha1.ThanosQuery) error {
-	var objs []client.Object
-
 	querier, err := r.buildQuery(ctx, query)
 	if err != nil {
 		return err
@@ -160,8 +158,10 @@ func (r *ThanosQueryReconciler) syncResources(ctx context.Context, query monitor
 	// The querier Deployment mounts the endpoint ConfigMap. Write ConfigMaps
 	// first and stop if that fails, so the Deployment never points new pods
 	// at a ConfigMap that does not exist.
+	querierObjs := querier.Build()
+	objs := make([]client.Object, 0, len(querierObjs))
 	var configMaps []client.Object
-	for _, obj := range querier.Build() {
+	for _, obj := range querierObjs {
 		if _, ok := obj.(*corev1.ConfigMap); ok {
 			configMaps = append(configMaps, obj)
 			continue
