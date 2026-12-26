@@ -19,6 +19,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -35,6 +36,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	resourceapi "k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
 
@@ -53,6 +55,10 @@ const (
 )
 
 var _ = Describe("core", Ordered, func() {
+	// The querier pod that runs before the ruler exists. The ruler's StoreAPI
+	// must reach this same pod through an endpoint file reload, not a rollout.
+	var querierPodUID types.UID
+
 	Context("Operator", func() {
 
 		It("should run successfully", func() {
@@ -242,14 +248,25 @@ var _ = Describe("core", Ordered, func() {
 					return utils.VerifyDeploymentReplicasRunning(c, 1, deploymentName, namespace)
 				}, time.Minute*1, time.Second*1).Should(BeTrue())
 				svcName := controller.ReceiveIngesterNameFromParent(receiveName, hashringName)
-				Eventually(func() bool {
-					return utils.VerifyDeploymentArgs(c,
-						deploymentName,
-						namespace,
-						0,
-						fmt.Sprintf("--endpoint=dnssrv+_grpc._tcp.%s.%s.svc", svcName, namespace),
-					)
-				}, time.Minute*1, time.Second*1).Should(BeTrue())
+				address := fmt.Sprintf("dnssrv+_grpc._tcp.%s.%s.svc", svcName, namespace)
+				Eventually(func() error {
+					cm := &corev1.ConfigMap{}
+					if err := c.Get(context.Background(), client.ObjectKey{Name: deploymentName, Namespace: namespace}, cm); err != nil {
+						return err
+					}
+					data, ok := cm.Data["endpoints.yaml"]
+					if !ok {
+						return fmt.Errorf("configmap %s/%s has no endpoints.yaml", namespace, deploymentName)
+					}
+					if !strings.Contains(data, address) {
+						return fmt.Errorf("endpoints.yaml missing %s:\n%s", address, data)
+					}
+					return nil
+				}, time.Minute*1, time.Second*1).Should(Succeed())
+
+				uid, err := singleQuerierPodUID()
+				Expect(err).NotTo(HaveOccurred())
+				querierPodUID = uid
 			})
 		})
 		Context("When querying for written metrics", func() {
@@ -386,6 +403,8 @@ var _ = Describe("core", Ordered, func() {
 				Expect(err).NotTo(HaveOccurred())
 				defer cancelFn()
 
+				// The ruler joined after the querier started. Allow for the kubelet
+				// ConfigMap sync (up to about a minute) plus the reload interval.
 				Eventually(func() error {
 					resp, err := utils.QueryPrometheus(`example_recording_rule`, localPort)
 					if err != nil {
@@ -395,8 +414,33 @@ var _ = Describe("core", Ordered, func() {
 						return fmt.Errorf("no results found for recording rule")
 					}
 					return nil
-				}, time.Minute*3, time.Second*1).Should(Succeed())
+				}, time.Minute*4, time.Second*1).Should(Succeed())
+
+				By("checking the querier picked up the ruler without restarting")
+				uid, err := singleQuerierPodUID()
+				Expect(err).NotTo(HaveOccurred())
+				Expect(uid).To(Equal(querierPodUID))
 			})
 		})
 	})
 })
+
+// singleQuerierPodUID returns the UID of the only querier pod, and fails when
+// there is not exactly one or it has restarted.
+func singleQuerierPodUID() (types.UID, error) {
+	pods := &corev1.PodList{}
+	if err := c.List(context.Background(), pods,
+		client.MatchingLabels{manifests.ComponentLabel: "query-layer"},
+		client.InNamespace(namespace)); err != nil {
+		return "", err
+	}
+	if len(pods.Items) != 1 {
+		return "", fmt.Errorf("expected 1 querier pod, got %d", len(pods.Items))
+	}
+	for _, status := range pods.Items[0].Status.ContainerStatuses {
+		if status.RestartCount > 0 {
+			return "", fmt.Errorf("querier container %s restarted %d times", status.Name, status.RestartCount)
+		}
+	}
+	return pods.Items[0].UID, nil
+}
