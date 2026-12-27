@@ -42,6 +42,7 @@ type Option func(*options)
 
 type options struct {
 	enableConditionUpdates bool
+	enableObjectStatus     bool
 }
 
 // WithConditionUpdates keeps the status-condition writes enabled instead of
@@ -50,6 +51,13 @@ type options struct {
 // that a reconcile ran and took the paused branch.
 func WithConditionUpdates() Option {
 	return func(o *options) { o.enableConditionUpdates = true }
+}
+
+// WithObjectStatus also registers the ObjectStatusReconciler. It is off by default
+// because it writes replica status on every workload change, which bumps CR
+// resourceVersions and makes plain Get/modify/Update in other suites conflict.
+func WithObjectStatus() Option {
+	return func(o *options) { o.enableObjectStatus = true }
 }
 
 // Setup boots an envtest control plane with all five controllers registered under
@@ -117,6 +125,11 @@ func Setup(gates featuregate.Config, opts ...Option) (*Env, context.Context, con
 	gomega.Expect(store.SetupWithManager(env.Manager)).To(gomega.Succeed())
 	gomega.Expect(ruler.SetupWithManager(env.Manager)).To(gomega.Succeed())
 	gomega.Expect(compact.SetupWithManager(env.Manager)).To(gomega.Succeed())
+	if o.enableObjectStatus {
+		gomega.Expect(controller.NewObjectStatusReconciler(
+			buildConfig("object-status"), env.Manager.GetClient(), env.Manager.GetScheme(),
+		).SetupWithManager(env.Manager)).To(gomega.Succeed())
+	}
 
 	env.StartManager(ctx)
 	return env, ctx, cancel

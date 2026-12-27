@@ -436,9 +436,14 @@ func (r *ThanosReceiveReconciler) updateCondition(ctx context.Context, receiver 
 	if r.disableConditionUpdate {
 		return
 	}
-	setReconciliationCondition(&receiver.Status.Conditions, receiver.Generation, condition)
-	receiver.Status.Paused = new(meta.IsStatusConditionTrue(receiver.Status.Conditions, ConditionPaused))
-	if err := r.Status().Update(ctx, receiver); err != nil {
+
+	latest := &monitoringthanosiov1alpha1.ThanosReceive{}
+	err := patchObjectStatus(ctx, r.Client, client.ObjectKeyFromObject(receiver), latest, func(obj *monitoringthanosiov1alpha1.ThanosReceive) error {
+		setReconciliationCondition(&obj.Status.Conditions, receiver.Generation, condition)
+		obj.Status.Paused = new(meta.IsStatusConditionTrue(obj.Status.Conditions, ConditionPaused))
+		return nil
+	})
+	if err != nil {
 		r.logger.Error(err, "failed to update status for ThanosReceive", "name", receiver.Name)
 	}
 }
