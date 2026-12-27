@@ -18,18 +18,20 @@ package controller
 
 import (
 	"context"
-	"reflect"
+	"errors"
+	"fmt"
 
 	"github.com/go-logr/logr"
 
 	appsv1 "k8s.io/api/apps/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/events"
+	"k8s.io/client-go/util/retry"
 
 	monitoringthanosiov1alpha1 "github.com/thanos-community/thanos-operator/api/v1alpha1"
 	"github.com/thanos-community/thanos-operator/internal/pkg/handlers"
@@ -113,39 +115,18 @@ func NewObjectStatusReconciler(conf Config, client client.Client, scheme *runtim
 //+kubebuilder:rbac:groups=monitoring.thanos.io,resources=thanosrulers/status,verbs=get;update;patch
 //+kubebuilder:rbac:groups=apps,resources=statefulsets;deployments,verbs=get;list;watch
 
-// Reconcile updates replica status for the Thanos CR identified by req.
+// Reconcile updates replica status for the Thanos CRs identified by req.
+//
+// Requests carry only a namespace and name, and CRs of different kinds may share
+// a name, so every kind that exists under the key is refreshed.
 func (r *ObjectStatusReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	if handled, err := r.reconcileThanosQueryStatus(ctx, req); err != nil {
-		return ctrl.Result{}, err
-	} else if handled {
-		return ctrl.Result{}, nil
-	}
-
-	if handled, err := r.reconcileThanosReceiveStatus(ctx, req); err != nil {
-		return ctrl.Result{}, err
-	} else if handled {
-		return ctrl.Result{}, nil
-	}
-
-	if handled, err := r.reconcileThanosCompactStatus(ctx, req); err != nil {
-		return ctrl.Result{}, err
-	} else if handled {
-		return ctrl.Result{}, nil
-	}
-
-	if handled, err := r.reconcileThanosRulerStatus(ctx, req); err != nil {
-		return ctrl.Result{}, err
-	} else if handled {
-		return ctrl.Result{}, nil
-	}
-
-	if handled, err := r.reconcileThanosStoreStatus(ctx, req); err != nil {
-		return ctrl.Result{}, err
-	} else if handled {
-		return ctrl.Result{}, nil
-	}
-
-	return ctrl.Result{}, nil
+	return ctrl.Result{}, errors.Join(
+		r.reconcileThanosQueryStatus(ctx, req),
+		r.reconcileThanosReceiveStatus(ctx, req),
+		r.reconcileThanosCompactStatus(ctx, req),
+		r.reconcileThanosRulerStatus(ctx, req),
+		r.reconcileThanosStoreStatus(ctx, req),
+	)
 }
 
 // SetupWithManager sets up the controller with the Manager.
@@ -203,19 +184,24 @@ func (r *ObjectStatusReconciler) enqueueForWorkload() handler.EventHandler {
 	})
 }
 
+// patchReplicaStatus re-reads the object, applies apply to it and writes the status
+// back if apply reports a change. The write carries the resourceVersion, so it never
+// overwrites a concurrent condition update; conflicts are retried with a fresh read.
 func (r *ObjectStatusReconciler) patchReplicaStatus(ctx context.Context, key types.NamespacedName, obj client.Object, apply func(client.Object) bool) error {
-	latest := obj.DeepCopyObject().(client.Object)
-	if err := r.Get(ctx, key, latest); err != nil {
-		return err
-	}
+	return retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+		latest := obj.DeepCopyObject().(client.Object)
+		if err := r.Get(ctx, key, latest); err != nil {
+			return err
+		}
 
-	if !apply(latest) {
-		return nil
-	}
+		if !apply(latest) {
+			return nil
+		}
 
-	// Use Update rather than Patch: DeploymentStatus CRD fields are required when
-	// querierStatus/routerStatus is set, and merge patches can omit zero values.
-	return r.Status().Update(ctx, latest)
+		// Use Update rather than Patch: DeploymentStatus CRD fields are required when
+		// querierStatus/routerStatus is set, and merge patches can omit zero values.
+		return r.Status().Update(ctx, latest)
+	})
 }
 
 type stats struct {
@@ -230,12 +216,10 @@ type stats struct {
 	currentReplicas     int32
 }
 
-func (r *ObjectStatusReconciler) getDeploymentStatuses(ctx context.Context, object client.Object) []stats {
+func (r *ObjectStatusReconciler) getDeploymentStatuses(ctx context.Context, object client.Object) ([]stats, error) {
 	var deploymentList appsv1.DeploymentList
-	err := r.List(ctx, &deploymentList, client.InNamespace(object.GetNamespace()))
-	if err != nil {
-		r.logger.Error(err, "failed to list deployments")
-		return nil
+	if err := r.List(ctx, &deploymentList, client.InNamespace(object.GetNamespace())); err != nil {
+		return nil, fmt.Errorf("list deployments: %w", err)
 	}
 
 	gvk := object.GetObjectKind().GroupVersionKind()
@@ -262,15 +246,13 @@ func (r *ObjectStatusReconciler) getDeploymentStatuses(ctx context.Context, obje
 		})
 	}
 
-	return s
+	return s, nil
 }
 
-func (r *ObjectStatusReconciler) getStatefulsetStatuses(ctx context.Context, object client.Object) []stats {
+func (r *ObjectStatusReconciler) getStatefulsetStatuses(ctx context.Context, object client.Object) ([]stats, error) {
 	var statefulsetList appsv1.StatefulSetList
-	err := r.List(ctx, &statefulsetList, client.InNamespace(object.GetNamespace()))
-	if err != nil {
-		r.logger.Error(err, "failed to list statefulsets")
-		return nil
+	if err := r.List(ctx, &statefulsetList, client.InNamespace(object.GetNamespace())); err != nil {
+		return nil, fmt.Errorf("list statefulsets: %w", err)
 	}
 
 	gvk := object.GetObjectKind().GroupVersionKind()
@@ -297,7 +279,7 @@ func (r *ObjectStatusReconciler) getStatefulsetStatuses(ctx context.Context, obj
 		})
 	}
 
-	return s
+	return s, nil
 }
 
 func isOwnedBy(ownerRefs []metav1.OwnerReference, gvk schema.GroupVersionKind, owner client.Object) bool {
@@ -312,72 +294,93 @@ func isOwnedBy(ownerRefs []metav1.OwnerReference, gvk schema.GroupVersionKind, o
 	return false
 }
 
-func (r *ObjectStatusReconciler) reconcileThanosQueryStatus(ctx context.Context, req ctrl.Request) (bool, error) {
+func toDeploymentStatus(s stats) monitoringthanosiov1alpha1.DeploymentStatus {
+	return monitoringthanosiov1alpha1.DeploymentStatus{
+		AvailableReplicas:   s.availableReplicas,
+		Replicas:            s.replicas,
+		UpdatedReplicas:     s.updatedReplicas,
+		UnavailableReplicas: s.unavailableReplicas,
+		ReadyReplicas:       s.readyReplicas,
+	}
+}
+
+func toStatefulSetStatus(s stats) monitoringthanosiov1alpha1.StatefulSetStatus {
+	return monitoringthanosiov1alpha1.StatefulSetStatus{
+		AvailableReplicas: s.availableReplicas,
+		Replicas:          s.replicas,
+		UpdatedReplicas:   s.updatedReplicas,
+		ReadyReplicas:     s.readyReplicas,
+		CurrentReplicas:   s.currentReplicas,
+	}
+}
+
+// statusChanged compares status snapshots with semantic equality, so a nil map
+// decoded from the API (omitempty) equals the empty map we rebuild.
+func statusChanged(original, current any) bool {
+	return !equality.Semantic.DeepEqual(original, current)
+}
+
+func (r *ObjectStatusReconciler) reconcileThanosQueryStatus(ctx context.Context, req ctrl.Request) error {
 	query := &monitoringthanosiov1alpha1.ThanosQuery{}
 	if err := r.Get(ctx, req.NamespacedName, query); err != nil {
-		if apierrors.IsNotFound(err) {
-			return false, nil
-		}
-		return false, err
+		return client.IgnoreNotFound(err)
 	}
 
-	deploymentStatuses := r.getDeploymentStatuses(ctx, query)
-	err := r.patchReplicaStatus(ctx, req.NamespacedName, query, func(obj client.Object) bool {
+	deploymentStatuses, err := r.getDeploymentStatuses(ctx, query)
+	if err != nil {
+		return fmt.Errorf("ThanosQuery %s: %w", req.NamespacedName, err)
+	}
+
+	err = r.patchReplicaStatus(ctx, req.NamespacedName, query, func(obj client.Object) bool {
 		query := obj.(*monitoringthanosiov1alpha1.ThanosQuery)
 		original := query.Status.DeepCopy()
 
+		// Reset first so counts do not outlive a deleted workload.
+		query.Status.Querier = monitoringthanosiov1alpha1.DeploymentStatus{}
+		query.Status.QueryFrontend = monitoringthanosiov1alpha1.DeploymentStatus{}
 		for _, status := range deploymentStatuses {
 			for _, containerName := range status.containerNames {
-				if containerName == querybldr.Name {
-					query.Status.Querier.AvailableReplicas = status.availableReplicas
-					query.Status.Querier.Replicas = status.replicas
-					query.Status.Querier.UpdatedReplicas = status.updatedReplicas
-					query.Status.Querier.UnavailableReplicas = status.unavailableReplicas
-					query.Status.Querier.ReadyReplicas = status.readyReplicas
-				}
-				if containerName == queryfrontendbldr.Name {
-					query.Status.QueryFrontend.AvailableReplicas = status.availableReplicas
-					query.Status.QueryFrontend.Replicas = status.replicas
-					query.Status.QueryFrontend.UpdatedReplicas = status.updatedReplicas
-					query.Status.QueryFrontend.UnavailableReplicas = status.unavailableReplicas
-					query.Status.QueryFrontend.ReadyReplicas = status.readyReplicas
+				switch containerName {
+				case querybldr.Name:
+					query.Status.Querier = toDeploymentStatus(status)
+				case queryfrontendbldr.Name:
+					query.Status.QueryFrontend = toDeploymentStatus(status)
 				}
 			}
 		}
 
-		return !reflect.DeepEqual(original, &query.Status)
+		return statusChanged(original, &query.Status)
 	})
 	if err != nil {
-		r.logger.Error(err, "failed to patch ThanosQuery replica status", "name", query.Name)
-		return true, err
+		return fmt.Errorf("update ThanosQuery %s replica status: %w", req.NamespacedName, err)
 	}
-
-	return true, nil
+	return nil
 }
 
-func (r *ObjectStatusReconciler) reconcileThanosReceiveStatus(ctx context.Context, req ctrl.Request) (bool, error) {
+func (r *ObjectStatusReconciler) reconcileThanosReceiveStatus(ctx context.Context, req ctrl.Request) error {
 	receive := &monitoringthanosiov1alpha1.ThanosReceive{}
 	if err := r.Get(ctx, req.NamespacedName, receive); err != nil {
-		if apierrors.IsNotFound(err) {
-			return false, nil
-		}
-		return false, err
+		return client.IgnoreNotFound(err)
 	}
 
-	deploymentStatuses := r.getDeploymentStatuses(ctx, receive)
-	statefulsetStatuses := r.getStatefulsetStatuses(ctx, receive)
-	err := r.patchReplicaStatus(ctx, req.NamespacedName, receive, func(obj client.Object) bool {
+	deploymentStatuses, err := r.getDeploymentStatuses(ctx, receive)
+	if err != nil {
+		return fmt.Errorf("ThanosReceive %s: %w", req.NamespacedName, err)
+	}
+	statefulsetStatuses, err := r.getStatefulsetStatuses(ctx, receive)
+	if err != nil {
+		return fmt.Errorf("ThanosReceive %s: %w", req.NamespacedName, err)
+	}
+
+	err = r.patchReplicaStatus(ctx, req.NamespacedName, receive, func(obj client.Object) bool {
 		receive := obj.(*monitoringthanosiov1alpha1.ThanosReceive)
 		original := receive.Status.DeepCopy()
 
+		receive.Status.Router = monitoringthanosiov1alpha1.DeploymentStatus{}
 		for _, status := range deploymentStatuses {
 			for _, containerName := range status.containerNames {
 				if containerName == receivebldr.RouterComponentName {
-					receive.Status.Router.AvailableReplicas = status.availableReplicas
-					receive.Status.Router.Replicas = status.replicas
-					receive.Status.Router.UpdatedReplicas = status.updatedReplicas
-					receive.Status.Router.UnavailableReplicas = status.unavailableReplicas
-					receive.Status.Router.ReadyReplicas = status.readyReplicas
+					receive.Status.Router = toDeploymentStatus(status)
 				}
 			}
 		}
@@ -390,38 +393,31 @@ func (r *ObjectStatusReconciler) reconcileThanosReceiveStatus(ctx context.Contex
 					if hashringName == "" {
 						hashringName = DefaultName
 					}
-					receive.Status.HashringStatus[hashringName] = monitoringthanosiov1alpha1.StatefulSetStatus{
-						AvailableReplicas: status.availableReplicas,
-						Replicas:          status.replicas,
-						UpdatedReplicas:   status.updatedReplicas,
-						ReadyReplicas:     status.readyReplicas,
-						CurrentReplicas:   status.currentReplicas,
-					}
+					receive.Status.HashringStatus[hashringName] = toStatefulSetStatus(status)
 				}
 			}
 		}
 
-		return !reflect.DeepEqual(original, &receive.Status)
+		return statusChanged(original, &receive.Status)
 	})
 	if err != nil {
-		r.logger.Error(err, "failed to patch ThanosReceive replica status", "name", receive.Name)
-		return true, err
+		return fmt.Errorf("update ThanosReceive %s replica status: %w", req.NamespacedName, err)
 	}
-
-	return true, nil
+	return nil
 }
 
-func (r *ObjectStatusReconciler) reconcileThanosCompactStatus(ctx context.Context, req ctrl.Request) (bool, error) {
+func (r *ObjectStatusReconciler) reconcileThanosCompactStatus(ctx context.Context, req ctrl.Request) error {
 	compact := &monitoringthanosiov1alpha1.ThanosCompact{}
 	if err := r.Get(ctx, req.NamespacedName, compact); err != nil {
-		if apierrors.IsNotFound(err) {
-			return false, nil
-		}
-		return false, err
+		return client.IgnoreNotFound(err)
 	}
 
-	statefulsetStatuses := r.getStatefulsetStatuses(ctx, compact)
-	err := r.patchReplicaStatus(ctx, req.NamespacedName, compact, func(obj client.Object) bool {
+	statefulsetStatuses, err := r.getStatefulsetStatuses(ctx, compact)
+	if err != nil {
+		return fmt.Errorf("ThanosCompact %s: %w", req.NamespacedName, err)
+	}
+
+	err = r.patchReplicaStatus(ctx, req.NamespacedName, compact, func(obj client.Object) bool {
 		compact := obj.(*monitoringthanosiov1alpha1.ThanosCompact)
 		original := compact.Status.DeepCopy()
 
@@ -436,73 +432,62 @@ func (r *ObjectStatusReconciler) reconcileThanosCompactStatus(ctx context.Contex
 				if !ok {
 					shardName = DefaultName
 				}
-				compact.Status.ShardStatuses[shardName] = monitoringthanosiov1alpha1.StatefulSetStatus{
-					AvailableReplicas: status.availableReplicas,
-					Replicas:          status.replicas,
-					UpdatedReplicas:   status.updatedReplicas,
-					ReadyReplicas:     status.readyReplicas,
-					CurrentReplicas:   status.currentReplicas,
-				}
+				compact.Status.ShardStatuses[shardName] = toStatefulSetStatus(status)
 			}
 		}
 
-		return !reflect.DeepEqual(original, &compact.Status)
+		return statusChanged(original, &compact.Status)
 	})
 	if err != nil {
-		r.logger.Error(err, "failed to patch ThanosCompact replica status", "name", compact.Name)
-		return true, err
+		return fmt.Errorf("update ThanosCompact %s replica status: %w", req.NamespacedName, err)
 	}
-
-	return true, nil
+	return nil
 }
 
-func (r *ObjectStatusReconciler) reconcileThanosRulerStatus(ctx context.Context, req ctrl.Request) (bool, error) {
+func (r *ObjectStatusReconciler) reconcileThanosRulerStatus(ctx context.Context, req ctrl.Request) error {
 	ruler := &monitoringthanosiov1alpha1.ThanosRuler{}
 	if err := r.Get(ctx, req.NamespacedName, ruler); err != nil {
-		if apierrors.IsNotFound(err) {
-			return false, nil
-		}
-		return false, err
+		return client.IgnoreNotFound(err)
 	}
 
-	statefulsetStatuses := r.getStatefulsetStatuses(ctx, ruler)
-	err := r.patchReplicaStatus(ctx, req.NamespacedName, ruler, func(obj client.Object) bool {
+	statefulsetStatuses, err := r.getStatefulsetStatuses(ctx, ruler)
+	if err != nil {
+		return fmt.Errorf("ThanosRuler %s: %w", req.NamespacedName, err)
+	}
+
+	err = r.patchReplicaStatus(ctx, req.NamespacedName, ruler, func(obj client.Object) bool {
 		ruler := obj.(*monitoringthanosiov1alpha1.ThanosRuler)
 		original := ruler.Status.DeepCopy()
 
+		ruler.Status.StatefulSetStatus = monitoringthanosiov1alpha1.StatefulSetStatus{}
 		for _, status := range statefulsetStatuses {
 			for _, containerName := range status.containerNames {
 				if containerName == rulerbldr.Name {
-					ruler.Status.AvailableReplicas = status.availableReplicas
-					ruler.Status.Replicas = status.replicas
-					ruler.Status.UpdatedReplicas = status.updatedReplicas
-					ruler.Status.ReadyReplicas = status.readyReplicas
-					ruler.Status.CurrentReplicas = status.currentReplicas
+					ruler.Status.StatefulSetStatus = toStatefulSetStatus(status)
 				}
 			}
 		}
 
-		return !reflect.DeepEqual(original, &ruler.Status)
+		return statusChanged(original, &ruler.Status)
 	})
 	if err != nil {
-		r.logger.Error(err, "failed to patch ThanosRuler replica status", "name", ruler.Name)
-		return true, err
+		return fmt.Errorf("update ThanosRuler %s replica status: %w", req.NamespacedName, err)
 	}
-
-	return true, nil
+	return nil
 }
 
-func (r *ObjectStatusReconciler) reconcileThanosStoreStatus(ctx context.Context, req ctrl.Request) (bool, error) {
+func (r *ObjectStatusReconciler) reconcileThanosStoreStatus(ctx context.Context, req ctrl.Request) error {
 	store := &monitoringthanosiov1alpha1.ThanosStore{}
 	if err := r.Get(ctx, req.NamespacedName, store); err != nil {
-		if apierrors.IsNotFound(err) {
-			return false, nil
-		}
-		return false, err
+		return client.IgnoreNotFound(err)
 	}
 
-	statefulsetStatuses := r.getStatefulsetStatuses(ctx, store)
-	err := r.patchReplicaStatus(ctx, req.NamespacedName, store, func(obj client.Object) bool {
+	statefulsetStatuses, err := r.getStatefulsetStatuses(ctx, store)
+	if err != nil {
+		return fmt.Errorf("ThanosStore %s: %w", req.NamespacedName, err)
+	}
+
+	err = r.patchReplicaStatus(ctx, req.NamespacedName, store, func(obj client.Object) bool {
 		store := obj.(*monitoringthanosiov1alpha1.ThanosStore)
 		original := store.Status.DeepCopy()
 
@@ -517,22 +502,14 @@ func (r *ObjectStatusReconciler) reconcileThanosStoreStatus(ctx context.Context,
 				if !ok {
 					shardName = DefaultName
 				}
-				store.Status.ShardStatuses[shardName] = monitoringthanosiov1alpha1.StatefulSetStatus{
-					AvailableReplicas: status.availableReplicas,
-					Replicas:          status.replicas,
-					UpdatedReplicas:   status.updatedReplicas,
-					ReadyReplicas:     status.readyReplicas,
-					CurrentReplicas:   status.currentReplicas,
-				}
+				store.Status.ShardStatuses[shardName] = toStatefulSetStatus(status)
 			}
 		}
 
-		return !reflect.DeepEqual(original, &store.Status)
+		return statusChanged(original, &store.Status)
 	})
 	if err != nil {
-		r.logger.Error(err, "failed to patch ThanosStore replica status", "name", store.Name)
-		return true, err
+		return fmt.Errorf("update ThanosStore %s replica status: %w", req.NamespacedName, err)
 	}
-
-	return true, nil
+	return nil
 }

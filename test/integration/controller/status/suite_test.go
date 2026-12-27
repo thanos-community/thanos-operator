@@ -46,7 +46,7 @@ func TestObjectStatus(t *testing.T) {
 var _ = BeforeSuite(func() {
 	// Condition updates must stay enabled so we can verify merge patches do not
 	// clobber each other across the two status writers.
-	env, ctx, cancel = suite.Setup(featuregate.Config{}, suite.WithConditionUpdates())
+	env, ctx, cancel = suite.Setup(featuregate.Config{}, suite.WithConditionUpdates(), suite.WithObjectStatus())
 	k8sClient = env.Client
 	Expect(k8sClient).NotTo(BeNil())
 })

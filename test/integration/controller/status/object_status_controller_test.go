@@ -17,6 +17,7 @@ limitations under the License.
 package status
 
 import (
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -231,18 +232,110 @@ var _ = Describe("ObjectStatus controller", func() {
 			g.Expect(shard.CurrentReplicas).To(Equal(int32(2)))
 		}).WithTimeout(time.Minute).Should(Succeed())
 	})
+
+	It("updates every kind when CRs of different kinds share a name", func() {
+		const crName = "shared-name"
+		deploymentName := controller.QueryNameFromParent(crName)
+		statefulSetName := controller.StoreNameFromParent(crName, nil)
+
+		Expect(k8sClient.Create(ctx, &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "thanos-objstore", Namespace: ns},
+			StringData: map[string]string{"thanos.yaml": objstoreYAML},
+		})).To(Succeed())
+		Expect(k8sClient.Create(ctx, &monitoringthanosiov1alpha1.ThanosQuery{
+			ObjectMeta: metav1.ObjectMeta{Name: crName, Namespace: ns},
+			Spec: monitoringthanosiov1alpha1.ThanosQuerySpec{
+				Replicas:      1,
+				ReplicaLabels: []string{"replica"},
+			},
+		})).To(Succeed())
+		Expect(k8sClient.Create(ctx, newThanosStore(crName, ns))).To(Succeed())
+
+		Eventually(func(g Gomega) {
+			g.Expect(utils.VerifyDeploymentExists(k8sClient, deploymentName, ns)).To(BeTrue())
+			g.Expect(utils.VerifyStatefulSetExists(k8sClient, statefulSetName, ns)).To(BeTrue())
+		}).Should(Succeed())
+
+		setDeploymentStatus(deploymentName, ns, appsv1.DeploymentStatus{
+			Replicas: 1, ReadyReplicas: 1, AvailableReplicas: 1, UpdatedReplicas: 1,
+		})
+		setStatefulSetStatus(statefulSetName, ns, appsv1.StatefulSetStatus{
+			Replicas: 2, ReadyReplicas: 2, AvailableReplicas: 2, UpdatedReplicas: 2, CurrentReplicas: 2,
+		})
+
+		Eventually(func(g Gomega) {
+			query := &monitoringthanosiov1alpha1.ThanosQuery{}
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: crName, Namespace: ns}, query)).To(Succeed())
+			g.Expect(query.Status.Querier.ReadyReplicas).To(Equal(int32(1)))
+
+			store := &monitoringthanosiov1alpha1.ThanosStore{}
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: crName, Namespace: ns}, store)).To(Succeed())
+			g.Expect(store.Status.ShardStatuses).To(HaveKey("default"))
+			g.Expect(store.Status.ShardStatuses["default"].ReadyReplicas).To(Equal(int32(2)))
+		}).WithTimeout(time.Minute).Should(Succeed())
+	})
+
+	It("updates replica status for CR names that are not valid label values", func() {
+		// Longer than 63 characters, so the owner label on the workload is truncated.
+		crName := "query-" + strings.Repeat("a", 64)
+		deploymentName := controller.QueryNameFromParent(crName)
+
+		Expect(k8sClient.Create(ctx, &monitoringthanosiov1alpha1.ThanosQuery{
+			ObjectMeta: metav1.ObjectMeta{Name: crName, Namespace: ns},
+			Spec: monitoringthanosiov1alpha1.ThanosQuerySpec{
+				Replicas:      1,
+				ReplicaLabels: []string{"replica"},
+			},
+		})).To(Succeed())
+
+		Eventually(func(g Gomega) {
+			g.Expect(utils.VerifyDeploymentExists(k8sClient, deploymentName, ns)).To(BeTrue())
+		}).Should(Succeed())
+
+		setDeploymentStatus(deploymentName, ns, appsv1.DeploymentStatus{
+			Replicas: 1, ReadyReplicas: 1, AvailableReplicas: 1, UpdatedReplicas: 1,
+		})
+
+		Eventually(func(g Gomega) {
+			query := &monitoringthanosiov1alpha1.ThanosQuery{}
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: crName, Namespace: ns}, query)).To(Succeed())
+			g.Expect(query.Status.Querier.ReadyReplicas).To(Equal(int32(1)))
+		}).WithTimeout(time.Minute).Should(Succeed())
+	})
 })
 
+// setDeploymentStatus and setStatefulSetStatus retry because the component
+// controllers may update the same workload between our Get and Update.
 func setDeploymentStatus(name, namespace string, status appsv1.DeploymentStatus) {
-	deployment := &appsv1.Deployment{}
-	Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: namespace}, deployment)).To(Succeed())
-	deployment.Status = status
-	Expect(k8sClient.Status().Update(ctx, deployment)).To(Succeed())
+	Eventually(func(g Gomega) {
+		deployment := &appsv1.Deployment{}
+		g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: namespace}, deployment)).To(Succeed())
+		deployment.Status = status
+		g.Expect(k8sClient.Status().Update(ctx, deployment)).To(Succeed())
+	}).Should(Succeed())
 }
 
 func setStatefulSetStatus(name, namespace string, status appsv1.StatefulSetStatus) {
-	statefulSet := &appsv1.StatefulSet{}
-	Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: namespace}, statefulSet)).To(Succeed())
-	statefulSet.Status = status
-	Expect(k8sClient.Status().Update(ctx, statefulSet)).To(Succeed())
+	Eventually(func(g Gomega) {
+		statefulSet := &appsv1.StatefulSet{}
+		g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: namespace}, statefulSet)).To(Succeed())
+		statefulSet.Status = status
+		g.Expect(k8sClient.Status().Update(ctx, statefulSet)).To(Succeed())
+	}).Should(Succeed())
+}
+
+func newThanosStore(name, namespace string) *monitoringthanosiov1alpha1.ThanosStore {
+	return &monitoringthanosiov1alpha1.ThanosStore{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+		Spec: monitoringthanosiov1alpha1.ThanosStoreSpec{
+			Replicas: 2,
+			StorageConfiguration: monitoringthanosiov1alpha1.StorageConfiguration{
+				Size: resource.MustParse("1Gi"),
+			},
+			ObjectStorageConfig: monitoringthanosiov1alpha1.ObjectStorageConfig{
+				LocalObjectReference: corev1.LocalObjectReference{Name: "thanos-objstore"},
+				Key:                  "thanos.yaml",
+			},
+		},
+	}
 }
