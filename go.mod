@@ -3,7 +3,7 @@ module github.com/thanos-community/thanos-operator
 go 1.26.0
 
 require (
-	dario.cat/mergo v1.0.2
+	dario.cat/mergo v1.1.0
 	github.com/go-logr/logr v1.4.3
 	github.com/golang/snappy v1.0.0
 	github.com/google/go-cmp v0.7.0
